@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { 
   Shield, LayoutDashboard, Terminal, Brain, Mail, Globe, 
   AlertOctagon, Target, Search, ShieldCheck, Bot, GitFork, 
-  CheckSquare, Menu, X, Activity
+  Menu, X, Activity
 } from 'lucide-react';
 
 const workflowLinks = [
@@ -11,7 +11,6 @@ const workflowLinks = [
   { hash: 'explain', label: 'Explanation', icon: Search },
   { hash: 'paths', label: 'Attack paths', icon: GitFork },
   { hash: 'copilot', label: 'Record search', icon: Bot },
-  { hash: 'assumptions', label: 'Assumption checks', icon: CheckSquare },
   { hash: 'simulation', label: 'Loss simulation', icon: Brain },
 ];
 
@@ -22,7 +21,7 @@ export default function Sidebar({ currentSection = 'overview', onNavigate }) {
   useEffect(() => {
     const handleHashChange = () => {
       const hash = window.location.hash.replace('#', '') || 'overview';
-      setActiveSection(hash);
+      setActiveSection(hash === 'developer' ? 'settings' : hash);
     };
 
     window.addEventListener('hashchange', handleHashChange);
@@ -204,17 +203,17 @@ export default function Sidebar({ currentSection = 'overview', onNavigate }) {
                 })}
 
                 <a
-                  href="#developer"
-                  onClick={() => handleLinkClick('developer')}
+                  href="#settings"
+                  onClick={() => handleLinkClick('settings')}
                   className={`w-full flex items-center justify-between px-3 py-2.5 rounded-lg text-xs font-medium transition-all ${
-                    activeSection === 'developer'
+                    activeSection === 'settings'
                       ? 'bg-slate-800 text-slate-200 border border-slate-700'
                       : 'text-slate-500 hover:text-slate-300 hover:bg-slate-800/40 border border-transparent'
                   }`}
                 >
                   <div className="flex items-center space-x-2.5">
                     <Activity className="w-4 h-4 text-slate-500" />
-                    <span>Developer tools</span>
+                    <span>Settings</span>
                   </div>
                 </a>
               </nav>
@@ -234,7 +233,7 @@ export default function Sidebar({ currentSection = 'overview', onNavigate }) {
             </div>
             <div className="flex items-center justify-between text-[10px] text-slate-500 font-mono">
               <span>Platform</span>
-              <span className="text-slate-400">dev/foundation</span>
+              <span className="text-slate-400">SOC</span>
             </div>
           </div>
         </div>

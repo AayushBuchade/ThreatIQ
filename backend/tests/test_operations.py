@@ -68,3 +68,52 @@ def test_assumptions_do_not_echo_secrets(client):
     blob = str(body)
     assert "apiKey" not in blob
     assert "x-apikey" not in blob
+
+
+def test_overview_uses_stored_counts_and_skips_gemini_without_a_key(client, monkeypatch):
+    monkeypatch.setattr("backend.app.services.operations.settings.GEMINI_API_KEY", "")
+    calls = []
+    monkeypatch.setattr("backend.app.services.operations.httpx.post", lambda *args, **kwargs: calls.append(args) or (_ for _ in ()).throw(AssertionError("Gemini was called")))
+    created = client.post("/api/v1/events/ingest", json={
+        "event_type": "auth.login.failed",
+        "severity": "high",
+        "message": "overview alert",
+    })
+    assert created.status_code == 202
+    overview = client.get("/api/v1/operations/overview")
+    assert overview.status_code == 200
+    body = overview.json()
+    assert body["distribution"]["high"] >= 1
+    assert len(body["activity"]) == 7
+    assert sum(item["count"] for item in body["activity"]) >= 1
+    assert any(item["event_id"] == created.json()["event_id"] for item in body["alerts"])
+    assert body["briefing"]["status"] == "unavailable"
+    assert body["briefing"]["text"] is None
+    assert calls == []
+
+
+def test_overview_briefing_uses_mocked_gemini(client, monkeypatch):
+    monkeypatch.setattr("backend.app.services.operations.settings.GEMINI_API_KEY", "gemini-test-key")
+
+    class Response:
+        status_code = 200
+
+        def json(self):
+            return {"candidates": [{"content": {"parts": [{"text": "Two high alerts are stored."}]}}]}
+
+    def post(url, headers=None, json=None, timeout=None):
+        assert headers["x-goog-api-key"] == "gemini-test-key"
+        assert "gemini-test-key" not in url
+        assert "overview alert" not in str(json)
+        return Response()
+
+    monkeypatch.setattr("backend.app.services.operations.httpx.post", post)
+    client.post("/api/v1/events/ingest", json={
+        "event_type": "auth.login.failed",
+        "severity": "high",
+        "message": "overview alert",
+    })
+    body = client.get("/api/v1/operations/overview").json()
+    assert body["briefing"]["status"] == "ok"
+    assert body["briefing"]["text"] == "Two high alerts are stored."
+    assert "gemini-test-key" not in str(body)

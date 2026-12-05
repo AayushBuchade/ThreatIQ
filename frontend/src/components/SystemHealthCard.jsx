@@ -69,7 +69,7 @@ export default function SystemHealthCard({ healthData, systemStatus, loading, on
           <div className="text-sm font-semibold text-white mt-2 capitalize">
             {systemStatus?.environment || 'Development'}
           </div>
-          <p className="text-xs text-slate-500 mt-1">Branch: dev/foundation</p>
+          <p className="text-xs text-slate-500 mt-1">Local service status</p>
         </div>
 
         {/* Uptime */}

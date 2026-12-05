@@ -68,6 +68,12 @@ class Settings(BaseSettings):
     NVD_CACHE_TTL_SECONDS: int = 86_400
     NVD_ERROR_TTL_SECONDS: int = 300
 
+    # Optional Gemini briefing. Empty means the briefing is unavailable.
+    # The key is sent only as a request header and is never returned.
+    GEMINI_API_KEY: str = ""
+    GEMINI_MODEL: str = "gemini-2.0-flash"
+    GEMINI_TIMEOUT_SECONDS: float = 8.0
+
     model_config = SettingsConfigDict(
         env_file=".env",
         env_file_encoding="utf-8",

@@ -22,12 +22,14 @@ function Panel({ title, note, children }) {
 export default function SocPage({ section }) {
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
-  const [form, setForm] = useState({});
+  const [loading, setLoading] = useState(false);
+  const [form, setForm] = useState(() => ({ eventId: sessionStorage.getItem('threatiq-explain') || '' }));
 
   useEffect(() => {
     let cancelled = false;
     setData(null);
     setError('');
+    setLoading(false);
     const loaders = {
       risk: fetchRisk,
       paths: fetchPaths,
@@ -35,7 +37,11 @@ export default function SocPage({ section }) {
       incidents: fetchIncidents,
     };
     if (!loaders[section]) return undefined;
-    loaders[section]().then((value) => { if (!cancelled) setData(value); }).catch((err) => { if (!cancelled) setError(err.message); });
+    setLoading(true);
+    loaders[section]()
+      .then((value) => { if (!cancelled) setData(value); })
+      .catch((err) => { if (!cancelled) setError(err.message); })
+      .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
   }, [section]);
 
@@ -51,6 +57,7 @@ export default function SocPage({ section }) {
   return (
     <div className="space-y-4">
       {error && <p className="text-sm text-rose-300">{error}</p>}
+      {loading && <p className="text-sm text-slate-400">Loading stored records…</p>}
       {section === 'risk' && (
         <Panel title="Risk inventory" note={data?.basis || 'Counting stored rows.'}>
           <div className={`${card} grid grid-cols-2 md:grid-cols-5 gap-3`}>
@@ -69,7 +76,7 @@ export default function SocPage({ section }) {
       {section === 'paths' && (
         <Panel title="Attack paths" note={data?.basis || 'Stored source IPs only.'}>
           <div className={card}>
-            {(data?.edges || []).length === 0 && <p className="text-sm text-slate-400">No stored events have a source IP.</p>}
+            {(data?.edges || []).length === 0 && !loading && <p className="text-sm text-slate-400">No stored events have a source IP.</p>}
             <ul className="space-y-2 text-sm">
               {(data?.edges || []).map((edge) => (
                 <li key={`${edge.source_ip}-${edge.destination_ip}-${edge.event_type}`} className="font-mono text-slate-300">

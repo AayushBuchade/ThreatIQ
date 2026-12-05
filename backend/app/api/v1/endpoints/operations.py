@@ -11,6 +11,7 @@ from backend.app.services.operations import (
     OperationsError,
     assumption_checks,
     attack_paths,
+    command_overview,
     copilot_answer,
     create_incident,
     explain_event,
@@ -48,6 +49,11 @@ class SimulationRequest(BaseModel):
 
 def _error(exc: OperationsError) -> HTTPException:
     return HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc))
+
+
+@router.get("/operations/overview")
+def get_overview(db: Session = Depends(get_db)) -> dict:
+    return command_overview(db)
 
 
 @router.get("/operations/risk")

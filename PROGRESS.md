@@ -263,6 +263,19 @@ Results: **161 passed, 3 warnings in 7.43s**. Frontend build succeeded (`dist/as
 
 ---
 
+## 14. v1 console
+
+The customer overview no longer shows phase badges or module lifecycle cards. `GET /api/v1/operations/overview` returns the inventory index, a 7-day count of stored `created_at` values (missing days are 0), severity totals, recent alerts, and incidents. Gemini is called only when `GEMINI_API_KEY` is set, and the prompt contains counts and titles, not message bodies or the key. An empty key returns `status=unavailable` and `text=null`. Service health, assumption checks, and the test-event form are on Settings (`#settings`).
+
+```text
+.venv\Scripts\python.exe -m pytest backend/tests -q --tb=line
+npm run build
+```
+
+Results: **163 passed, 3 warnings in 1.95s**. Frontend build succeeded (`dist/assets/index-CTiZIjws.js`). The warnings are the existing Starlette deprecation and FastAPI's HTTP 422 status-constant deprecation.
+
+---
+
 ## 13. Day 10 — NVD CVE prioritization
 
 `POST /api/v1/vulnerabilities/lookup` accepts one CVE identifier and an asset criticality of `critical`, `high`, `medium`, or `low`. `POST /api/v1/vulnerabilities/prioritize` accepts up to 25 items, de-duplicates identical CVE/criticality pairs, and returns the queue ordered by risk. `NVD_API_KEY` is optional; when set it is sent only in the `apiKey` request header. NVD API 2.0 is queried by `cveId`.

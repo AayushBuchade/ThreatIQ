@@ -168,6 +168,10 @@ async function readApi(response, fallback) {
   return data;
 }
 
+export function fetchOverview() {
+  return fetch(`${API_BASE}/operations/overview`).then((response) => readApi(response, 'Overview failed'));
+}
+
 export function fetchRisk() {
   return fetch(`${API_BASE}/operations/risk`).then((response) => readApi(response, 'Risk summary failed'));
 }

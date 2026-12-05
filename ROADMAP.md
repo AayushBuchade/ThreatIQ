@@ -20,7 +20,7 @@
 | **6** | **Risk Intelligence & Attack Paths** | Modules 5 & 10 | 14–20 days | **In Progress** |
 | **7** | **AI Copilot, Simulation & Release** | Modules 9, 11 & 12 | 15–22 days | **In Progress** |
 
-> The v1 interface connects the modules that have real stored data or optional provider calls. It does not include XGBoost, EPSS, LIME, SHAP, mailbox webhooks, WebSockets, PDF reports, or an external language model. Risk and loss figures are labeled calculations, not predictions.
+> The v1 console shows stored KPIs, activity counts, severity distribution, alerts, incidents, and risk. Optional Gemini briefing runs only when `GEMINI_API_KEY` is set; otherwise the panel says unavailable and no text is generated. The interface does not include XGBoost, EPSS, LIME, SHAP, mailbox webhooks, WebSockets, or PDF reports. Risk and loss figures are labeled calculations, not predictions.
 
 ## 2. Granular Phase Breakdown
 

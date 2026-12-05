@@ -2,16 +2,20 @@
 
 from __future__ import annotations
 
+import json
 import random
 import re
 import uuid
 from collections import Counter
+from datetime import datetime, timedelta, timezone
 
+import httpx
 import sklearn
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from backend.app.core.config import settings
+from backend.app.core.logging import logger
 from backend.app.models.incident import Incident
 from backend.app.models.security_event import SecurityEvent
 from backend.app.services.anomaly_detector import assess_event
@@ -228,6 +232,16 @@ def assumption_checks() -> list[dict]:
         "status": "pass" if EXPECTED_SHA256.get("best_model.joblib") else "fail",
         "detail": "Expected model hash is configured. The hash value is not a secret.",
     })
+    gemini_ready = bool((settings.GEMINI_API_KEY or "").strip())
+    checks.append({
+        "name": "gemini_briefing",
+        "status": "pass" if gemini_ready else "unavailable",
+        "detail": (
+            "Gemini briefing is configured."
+            if gemini_ready
+            else "Gemini API key is not configured. The overview shows no generated briefing."
+        ),
+    })
     return checks
 
 
@@ -253,4 +267,99 @@ def simulate_loss(trials: int, loss_low: float, loss_high: float, annual_events:
         "p90": percentile(0.90),
         "min": round(ordered[0], 2),
         "max": round(ordered[-1], 2),
+    }
+
+
+def _now() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def _activity(db: Session) -> list[dict]:
+    today = _now().date()
+    start = today - timedelta(days=6)
+    counts = {start + timedelta(days=offset): 0 for offset in range(7)}
+    rows = db.execute(select(SecurityEvent.created_at)).scalars().all()
+    for created_at in rows:
+        if created_at is None:
+            continue
+        day = created_at.date() if created_at.tzinfo is None else created_at.astimezone(timezone.utc).date()
+        if day in counts:
+            counts[day] += 1
+    return [{"day": day.isoformat(), "count": count} for day, count in counts.items()]
+
+
+def _recent_alerts(db: Session, limit: int = 8) -> list[dict]:
+    rows = db.execute(select(SecurityEvent).order_by(SecurityEvent.id.desc()).limit(limit)).scalars()
+    alerts = []
+    for row in rows:
+        alerts.append({
+            "event_id": row.event_id,
+            "event_type": row.event_type,
+            "severity": row.severity,
+            "message": (row.message or "")[:160],
+            "source_ip": row.source_ip,
+            "created_at": row.created_at,
+        })
+    return alerts
+
+
+def gemini_briefing(facts: dict) -> dict:
+    key = (settings.GEMINI_API_KEY or "").strip()
+    if not key:
+        return {
+            "status": "unavailable",
+            "text": None,
+            "detail": "Gemini API key is not configured. No briefing was generated.",
+        }
+    prompt = (
+        "Write a short SOC briefing of at most 4 sentences using only the JSON facts. "
+        "Do not invent events, scores, or recommendations that are not supported by the facts.\n"
+        + json.dumps(facts)
+    )
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/{settings.GEMINI_MODEL}:generateContent"
+    try:
+        response = httpx.post(
+            url,
+            headers={"x-goog-api-key": key, "content-type": "application/json"},
+            json={"contents": [{"parts": [{"text": prompt}]}]},
+            timeout=float(settings.GEMINI_TIMEOUT_SECONDS),
+        )
+    except httpx.TimeoutException:
+        return {"status": "error", "text": None, "detail": "Gemini timed out. No briefing was generated."}
+    except httpx.HTTPError:
+        logger.error("Gemini briefing request failed")
+        return {"status": "error", "text": None, "detail": "Gemini request failed. No briefing was generated."}
+    if response.status_code == 429:
+        return {"status": "rate_limited", "text": None, "detail": "Gemini rate limit reached. No briefing was generated."}
+    if response.status_code >= 400:
+        return {"status": "error", "text": None, "detail": f"Gemini returned HTTP {response.status_code}. No briefing was generated."}
+    try:
+        parts = response.json()["candidates"][0]["content"]["parts"]
+        text = " ".join(part.get("text", "") for part in parts).strip()
+    except Exception:
+        logger.error("Gemini briefing response could not be read")
+        text = ""
+    if not text:
+        return {"status": "error", "text": None, "detail": "Gemini returned no briefing text."}
+    return {"status": "ok", "text": text, "detail": "Briefing generated from stored counts and titles."}
+
+
+def command_overview(db: Session) -> dict:
+    risk = inventory_risk(db)
+    alerts = _recent_alerts(db)
+    incidents = list_incidents(db)[:6]
+    facts = {
+        "inventory_index": risk["inventory_index"],
+        "by_severity": risk["by_severity"],
+        "open_incidents": risk["open_incidents"],
+        "recent_alert_types": [item["event_type"] for item in alerts],
+        "incident_titles": [item["title"] for item in incidents],
+    }
+    return {
+        "risk": risk,
+        "activity": _activity(db),
+        "distribution": risk["by_severity"],
+        "alerts": alerts,
+        "incidents": incidents,
+        "briefing": gemini_briefing(facts),
     }
