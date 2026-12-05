@@ -1,9 +1,9 @@
 # 🛡️ ThreatIQ — Unified AI-Powered Cybersecurity Detection & SOC Intelligence Platform
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Status-Phase%200%20Completed-10b981?style=for-the-badge&logo=shield" alt="Status" />
+  <img src="https://img.shields.io/badge/Status-Phase%204%20In%20Progress-06b6d4?style=for-the-badge&logo=shield" alt="Status" />
   <img src="https://img.shields.io/badge/Branch-dev%2Ffoundation-06b6d4?style=for-the-badge&logo=git" alt="Branch" />
-  <img src="https://img.shields.io/badge/Tests-10%20Passed-10b981?style=for-the-badge&logo=pytest" alt="Tests" />
+  <img src="https://img.shields.io/badge/Tests-157%20Passed-10b981?style=for-the-badge&logo=pytest" alt="Tests" />
   <img src="https://img.shields.io/badge/Python-3.13-3776AB?style=for-the-badge&logo=python" alt="Python" />
   <img src="https://img.shields.io/badge/FastAPI-0.119-009688?style=for-the-badge&logo=fastapi" alt="FastAPI" />
   <img src="https://img.shields.io/badge/React-18-61DAFB?style=for-the-badge&logo=react" alt="React" />
@@ -27,10 +27,10 @@
 ## 🚦 Current Development Status
 
 > [!IMPORTANT]
-> **Active Release Phase:** **Phase 0 (Foundation & Architecture) — COMPLETED**  
-> **Active Working Branch:** `dev/foundation`  
-> All core foundation tasks (FastAPI backend, React frontend, SQLAlchemy persistence, Alembic migrations, Docker Compose orchestration, and automated CI quality gates) are fully implemented and passing 100% of automated tests.  
-> **Development of the 12 core feature modules is planned across Phases 1–7.**
+> **Active Working Branch:** `dev/foundation`
+> **Current focus:** Phase 4 (URL & Vulnerability Intelligence) — **In Progress**
+> Phase 0 foundation tasks (FastAPI backend, React frontend, SQLAlchemy persistence, Alembic migrations, Docker Compose orchestration, and automated CI quality gates) are complete. Phases 3 and 4 are being delivered incrementally with automated tests and mocked external providers.
+> **Development of the remaining platform modules continues across Phases 1–7.**
 
 ---
 
@@ -95,6 +95,7 @@ flowchart TD
 | **Frontend UI** | React & Vite | 18.3 / 5.4 | **Implemented** | Single-page SOC analyst intelligence console |
 | **Styling** | Tailwind CSS | 3.4+ | **Implemented** | Cybersecurity dark-mode interface and design tokens |
 | **Machine Learning** | Scikit-learn, XGBoost | 1.9+ | **Implemented (Baseline)** | Calibrated Linear SVM, Isolation Forest, XGBoost |
+| **Vulnerability Intel** | NVD CVE API 2.0 | 2.0 | **Implemented** | Optional API key, CVSS extraction, asset-criticality risk ranking, TTL cache |
 | **Explainability (XAI)** | Token Weights, LIME | 0.2+ | **Implemented (Baseline)** | Transparent token log-odds and local surrogate explanations |
 | **Containerization** | Docker & Compose | Engine 24+ / Compose v5 | **Implemented** | Multi-container local orchestration (Backend, UI, DB, Redis) |
 | **Quality & Testing** | pytest & GitHub Actions | 9.2+ | **Implemented** | Automated integration tests and pull-request CI gates |
@@ -107,10 +108,10 @@ flowchart TD
 |:---:|---|:---:|:---:|---|
 | **1** | **Real-Time Security Log Monitoring** | Phase 1 | Planned | Syslog (RFC 5424/3164), CEF parsing, ECS normalization |
 | **2** | **AI Anomaly Detection** | Phase 2 | Planned | Unsupervised Isolation Forest, cyclical features, deviation alarms |
-| **3** | **Live Gmail/Outlook Phishing Protection** | Phase 3 | Planned (Audit Complete) | Ported PHISHGUARD engine, RFC 822 parsing, 97.16% Linear SVM |
-| **4** | **Malicious URL Intelligence** | Phase 4 | Planned | XGBoost classifier, passive defanging, high-risk TLD checks |
+| **3** | **Live Gmail/Outlook Phishing Protection** | Phase 3 | In progress | PHISHGUARD SVM, `POST /email/analyze`, mail extension. Mailbox webhooks, RFC 822 parsing, and LIME are pending. |
+| **4** | **Malicious URL Intelligence** | Phase 4 | In progress | Passive URL and IP checks, optional VirusTotal and AbuseIPDB lookups. XGBoost is not trained. |
 | **5** | **Cyber Risk Prediction & Monitoring** | Phase 6 | Planned | Asset posture scoring (0-100), breach likelihood modeling |
-| **6** | **Vulnerability Prioritization** | Phase 4 | Planned | EPSS exploit probability + CVSS v3.1 threat contextualization |
+| **6** | **Vulnerability Prioritization** | Phase 4 | In progress | NVD CVE lookup, CVSS base score, asset-criticality risk ranking, TTL cache, `#vulnerabilities` dashboard. EPSS is not implemented. |
 | **7** | **Explainable Threat Analysis** | Phase 5 | Planned (Baseline Verified) | Real-time token weight attribution (<2ms) + async LIME jobs |
 | **8** | **SOC Incident Management** | Phase 5 | Planned | Incident ticketing lifecycle, analyst triage, PDF audit reports |
 | **9** | **AI Security Copilot** | Phase 7 | Planned | Conversational SOC triage assistant and investigation playbooks |
@@ -127,8 +128,8 @@ flowchart TD
 | **0** | **Foundation & Architecture** | Platform Baseline | 4–6 days | **Completed** |
 | **1** | **Security Ingestion & Monitoring** | Module 1 | 8–12 days | **Upcoming** |
 | **2** | **AI Anomaly Detection** | Module 2 | 10–15 days | **Upcoming** |
-| **3** | **PHISHGUARD & Email Protection** | Module 3 | 10–14 days | **Upcoming** |
-| **4** | **URL & Vulnerability Intelligence** | Modules 4 & 6 | 10–14 days | **Upcoming** |
+| **3** | **PHISHGUARD & Email Protection** | Module 3 | 10–14 days | **In Progress** |
+| **4** | **URL & Vulnerability Intelligence** | Modules 4 & 6 | 10–14 days | **In Progress** |
 | **5** | **SOC Incidents & Explainable AI** | Modules 7 & 8 | 12–16 days | **Upcoming** |
 | **6** | **Risk Intelligence & Attack Paths** | Modules 5 & 10 | 14–20 days | **Upcoming** |
 | **7** | **AI Copilot, Simulation & Release** | Modules 9, 11 & 12 | 15–22 days | **Upcoming** |
@@ -149,6 +150,14 @@ flowchart TD
 - [x] **Testing & CI Quality Gate:** Implemented 10 automated unit/integration tests with pytest and created GitHub Actions workflow `.github/workflows/ci.yml`.
 - [x] **Documentation System:** Published `ROADMAP.md`, `TASKS.md`, `PROGRESS.md`, `DECISIONS.md`, and `AGENTS.md`.
 
+### Phase 3–4 Delivered Capabilities (In Progress)
+
+- [x] **PHISHGUARD Email Analysis:** SHA-256-verified Calibrated Linear SVM and TF-IDF vectorizer, `POST /api/v1/email/analyze`, and the `#email` page.
+- [x] **Mail Scanner Extension:** Manifest V3 scanner in `extension/mail` for the open Gmail or Outlook message.
+- [x] **URL and IP Reputation:** `POST /api/v1/threat-intel/lookup` with local checks, optional VirusTotal and AbuseIPDB, and TTL caching.
+- [x] **NVD CVE Prioritization:** `POST /api/v1/vulnerabilities/lookup` and `/prioritize` use NVD CVE API 2.0, optional `NVD_API_KEY`, CVSS extraction, asset-criticality weighting, and TTL caching. The `#vulnerabilities` dashboard ranks the queue.
+- [ ] **Remaining Phase 4 Scope:** XGBoost URL classification and EPSS exploit-probability ingestion.
+
 ---
 
 ## 🔮 What's Next? — Upcoming Development (Phase 1)
@@ -159,12 +168,13 @@ Upon architecture sign-off and approval to proceed:
 3. **Redis Streams Ingestion Bus:** Best-effort publish of normalized events is in place (`threatiq:events:normalized`, `event_id` for dedup). Consumer groups, offsets, and backpressure are still to build. There is no outbox, so delivery is not guaranteed.
 4. **WebSocket Telemetry Stream:** Build `/ws/telemetry` for live SOC event push to React dashboard.
 5. **Interactive Telemetry Viewer:** Live Monitoring is in the console (search, filters, 5-second refresh, investigation drawer). WebSocket push is still to build. The table shows at most 100 recent matches; counts come from the full database.
+6. **Vulnerability Intelligence:** EPSS exploit-probability ingestion and asset inventory integration remain. The current NVD queue uses CVSS base scores and manually selected asset criticality.
 
 ---
 
 ## 🔍 PHISHGUARD Integration Plan
 
-Upstream project: [AayushBuchade/PHISHGUARD](https://github.com/AayushBuchade/PHISHGUARD)  
+Upstream project: [AayushBuchade/PHISHGUARD](https://github.com/AayushBuchade/PHISHGUARD)
 **Scheduled Phase:** Phase 3 (PHISHGUARD & Email Protection)
 
 PHISHGUARD contains a battle-tested email forensics and phishing detection pipeline trained on **18,650 verified real-world emails**. The upstream repository will remain untouched; ThreatIQ will consume its reusable assets via an adapter architecture:
@@ -208,8 +218,12 @@ alembic upgrade head
 # Start FastAPI backend server
 uvicorn backend.app.main:app --reload --port 8000
 ```
-Backend API will be accessible at `http://localhost:8000`  
+Backend API will be accessible at `http://localhost:8000`
 Interactive OpenAPI documentation: `http://localhost:8000/docs`
+
+Copy `.env.example` to `.env` for local settings. Leave `VIRUSTOTAL_API_KEY`, `ABUSEIPDB_API_KEY`, and `NVD_API_KEY` empty unless you have those credentials. Empty keys make those providers report `unavailable`. Do not commit `.env`.
+
+`alembic upgrade head` creates `security_events`, `system_metrics`, `threat_intel_cache`, and `incidents`. The development server also calls `create_all` on startup so a local SQLite file gains the same tables. Tests use an in-memory SQLite database.
 
 ### 3. Frontend Setup
 ```bash
@@ -224,6 +238,9 @@ Frontend console will be accessible at `http://localhost:5173`
 pytest backend/tests -v
 ```
 
+### MVP limits
+The interface covers monitoring, on-demand Isolation Forest, email analysis, URL/IP reputation, NVD CVE ranking, incidents, a stored-event inventory index, event-derived paths, record search, configuration checks, and a seeded loss simulation. These are not the full designs in the roadmap. There is no XGBoost URL model, no EPSS feed, no LIME or SHAP, no mailbox webhook, no WebSocket stream, no PDF report, and no external language model. The inventory index and loss simulation are calculations over stored rows or numbers you type. They are not breach predictions or observed financial losses.
+
 ### 5. Running via Docker Compose
 ```bash
 docker compose up --build
@@ -233,9 +250,10 @@ docker compose up --build
 
 ## ⚠️ Known Limitations & Future Scope
 
-1. **Phase Boundary:** Only Phase 0 (Foundation) is implemented. Advanced features (anomaly detection, email protection, URL scanning) are planned for Phases 1–7.
-2. **In-Memory Test Isolation:** Tests default to SQLite in-memory `StaticPool` for zero-network execution; production Docker deployments utilize PostgreSQL 16 with async connection pools.
-3. **Passive Inspection:** Email and URL forensics operate strictly in passive mode; no live outbound network probes are executed against untrusted domains.
+1. **Phase Boundary:** Phases 3 and 4 are in progress. XGBoost URL classification, EPSS ingestion, mailbox webhooks, RFC 822 parsing, and LIME/PDF reporting are not implemented.
+2. **Vulnerability Data:** NVD lookups require network access. Without `NVD_API_KEY`, NVD applies stricter rate limits. Missing CVSS scores are reported as `unscored`; the platform does not estimate them. EPSS/KEV signals are not included in the ranking formula.
+3. **In-Memory Test Isolation:** Tests default to SQLite in-memory `StaticPool` for zero-network execution; production Docker deployments utilize PostgreSQL 16 with async connection pools.
+4. **Passive Inspection:** Email, URL, and NVD checks operate strictly in passive mode; no blocking or remediation action is executed.
 
 ---
 

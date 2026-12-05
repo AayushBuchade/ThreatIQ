@@ -12,18 +12,15 @@
 | Phase | Scope Description | Target Modules | Estimated Duration | Status |
 |:---:|---|:---:|:---:|:---:|
 | **0** | **Foundation & Architecture** | Platform Baseline | 4–6 days | **Completed** |
-| **1** | **Security Ingestion & Monitoring** | Module 1 | 8–12 days | **Upcoming** |
-| **2** | **AI Anomaly Detection** | Module 2 | 10–15 days | **Upcoming** |
+| **1** | **Security Ingestion & Monitoring** | Module 1 | 8–12 days | **In Progress** |
+| **2** | **AI Anomaly Detection** | Module 2 | 10–15 days | **In Progress** |
 | **3** | **PHISHGUARD & Email Protection** | Module 3 | 10–14 days | **In Progress** |
-| **4** | **URL & Vulnerability Intelligence** | Modules 4 & 6 | 10–14 days | **Upcoming** |
-| **5** | **SOC Incidents & Explainable AI** | Modules 7 & 8 | 12–16 days | **Upcoming** |
-| **6** | **Risk Intelligence & Attack Paths** | Modules 5 & 10 | 14–20 days | **Upcoming** |
-| **7** | **AI Copilot, Simulation & Release** | Modules 9, 11 & 12 | 15–22 days | **Upcoming** |
+| **4** | **URL & Vulnerability Intelligence** | Modules 4 & 6 | 10–14 days | **In Progress** |
+| **5** | **SOC Incidents & Explainable AI** | Modules 7 & 8 | 12–16 days | **In Progress** |
+| **6** | **Risk Intelligence & Attack Paths** | Modules 5 & 10 | 14–20 days | **In Progress** |
+| **7** | **AI Copilot, Simulation & Release** | Modules 9, 11 & 12 | 15–22 days | **In Progress** |
 
-> [!IMPORTANT]
-> These durations represent development effort days, not elapsed calendar time. Phase boundaries are strictly gated: progression to subsequent phases requires formal architecture review and explicit authorization.
-
----
+> The v1 console shows stored KPIs, activity counts, severity distribution, alerts, incidents, and risk. Optional Gemini briefing runs only when `GEMINI_API_KEY` is set; otherwise the panel says unavailable and no text is generated. The interface does not include XGBoost, EPSS, LIME, SHAP, mailbox webhooks, WebSockets, or PDF reports. Risk and loss figures are labeled calculations, not predictions.
 
 ## 2. Granular Phase Breakdown
 
@@ -92,13 +89,13 @@
   - Gmail and Microsoft Graph mailbox webhooks. The extension reads the open web message only.
   - LIME explanations and PDF reports.
 
-### Phase 4: URL & Vulnerability Intelligence (10–14 days) — [UPCOMING]
+### Phase 4: URL & Vulnerability Intelligence (10–14 days) — [IN PROGRESS]
 - **Target:** Module 4 (Malicious URL Intelligence) & Module 6 (Vulnerability Prioritization)
-- **Key Deliverables:**
-  - XGBoost URL lexical feature classification pipeline.
-  - Passive defanging, domain reputation, and high-risk TLD analysis.
-  - Exploit Prediction Scoring System (EPSS) and CVSS v3.1 prioritization queue.
-  - Asset vulnerability linkage in PostgreSQL.
+- **In place:** `POST /api/v1/threat-intel/lookup` runs passive URL and IP checks locally. VirusTotal is queried only for a URL, and AbuseIPDB only for an address with `is_global` true, when the matching environment key is set. Documentation ranges such as TEST-NET-3 (`203.0.113.0/24`) are not global, so they are not queried. Missing keys return `unavailable`. Results are cached in `threat_intel_cache` until `expires_at`. Timeouts and HTTP 429 return no reputation numbers. Email analysis attaches this evidence and does not change `phishing_probability`. A repeated lookup of the same indicator reuses the cache and does not create a second security event. The Threat intelligence page is `#intel`.
+- **NVD vulnerability prioritization:** `POST /api/v1/vulnerabilities/lookup` and `/prioritize` query NVD CVE API 2.0 by CVE identifier. `NVD_API_KEY` is optional and sent only as an `apiKey` header. CVSS v4.0/v3.1/v3.0/v2 values are read from NVD without estimation. `risk_score = CVSS base score × asset weight × 10` with caller-supplied asset criticality (`critical=1.0`, `high=0.8`, `medium=0.6`, `low=0.4`); unscored items rank last. Results reuse `threat_intel_cache` with source `nvd` and TTLs. The Vulnerability prioritization page is `#vulnerabilities`.
+- **Still upcoming:**
+  - XGBoost URL classification.
+  - EPSS exploit-probability ingestion.
 
 ### Phase 5: SOC Incidents & Explainable AI (12–16 days) — [UPCOMING]
 - **Target:** Module 7 (Explainable Threat Analysis) & Module 8 (SOC Incident Management)

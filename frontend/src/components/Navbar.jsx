@@ -1,5 +1,5 @@
 import React from 'react';
-import { Shield, Activity, Terminal, Database } from 'lucide-react';
+import { Shield } from 'lucide-react';
 
 export default function Navbar({ systemHealthy }) {
   return (
@@ -12,18 +12,13 @@ export default function Navbar({ systemHealthy }) {
           <div>
             <div className="flex items-center space-x-2">
               <span className="text-xl font-bold tracking-tight text-white">Threat<span className="text-cyan-400">IQ</span></span>
-              <span className="text-xs px-2 py-0.5 rounded bg-slate-800 text-slate-400 border border-slate-700">v0.1.0</span>
+              <span className="text-xs px-2 py-0.5 rounded bg-cyan-950 text-cyan-300 border border-cyan-800">v1.0</span>
             </div>
             <p className="text-xs text-slate-400 hidden sm:block">AI Cybersecurity Detection & SOC Intelligence</p>
           </div>
         </div>
 
         <div className="flex items-center space-x-4">
-          <div className="flex items-center space-x-2 text-xs px-3 py-1.5 rounded-md bg-slate-900 border border-slate-800">
-            <span className="text-slate-400">Phase:</span>
-            <span className="font-semibold text-cyan-400">Phase 1 (In Progress)</span>
-          </div>
-
           <div className="flex items-center space-x-2">
             <span className="relative flex h-2.5 w-2.5">
               {systemHealthy ? (

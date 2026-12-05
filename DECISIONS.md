@@ -15,6 +15,8 @@
 - [ADR-005: Strict Non-Destructive Security Guarantee](#adr-005-strict-non-destructive-security-guarantee)
 - [ADR-006: Dual Database Driver Support (PostgreSQL / SQLite)](#adr-006-dual-database-driver-support-postgresql--sqlite)
 - [ADR-007: Best-Effort Redis Streams Publish After Commit](#adr-007-best-effort-redis-streams-publish-after-commit)
+- [ADR-008: Optional URL and IP Reputation](#adr-008-optional-url-and-ip-reputation)
+- [ADR-009: NVD CVEs Ranked by CVSS and Asset Criticality](#adr-009-nvd-cves-ranked-by-cvss-and-asset-criticality)
 
 ---
 
@@ -125,4 +127,36 @@ After the database commit, one publisher appends the normalized event to `REDIS_
 #### Consequences
 - **Positive:** One publish path for every ingestion source. Database ingestion still succeeds when Redis is disabled or unreachable. Hybrid in-process normalization and ML boundaries stay unchanged.
 - **Negative:** A crash between commit and `XADD`, or a Redis outage, can leave a persisted event off the stream until a later consumer reads the database.
+
+---
+
+### ADR-008: Optional URL and IP Reputation
+
+#### Context
+Phishing analysis needs external reputation context, but API keys may be absent and email content must not leave the host. The calibrated phishing probability is a separate model output.
+
+#### Decision
+VirusTotal is called only with a URL, and AbuseIPDB only with a public IP, using `VIRUSTOTAL_API_KEY` and `ABUSEIPDB_API_KEY`. A blank key returns `unavailable` and makes no request. Successful responses, timeouts, and HTTP 429 results are stored in `threat_intel_cache` with `expires_at`. The cache row does not store the API key. Email analysis attaches the evidence and does not modify `phishing_probability`. A recorded lookup uses `threat_score` 0.
+
+#### Consequences
+- **Positive:** Missing credentials cannot be mistaken for a clean reputation. Provider quotas are limited by the TTL and by sending only the indicator.
+- **Negative:** Without keys, only local heuristics are available. The cache table is shared by PostgreSQL and the local SQLite schema; it does not use a database-native TTL job.
+
+---
+
+### ADR-009: NVD CVEs Ranked by CVSS and Asset Criticality
+
+#### Context
+The vulnerability queue needs an authoritative CVSS value and a transparent ordering rule. Asset importance varies, so the same CVE cannot have one universal priority. The NVD API 2.0 permits unauthenticated use but rate limits it, and an API key may not be available.
+
+#### Decision
+1. Query NVD API 2.0 by exact `cveId`. `NVD_API_KEY` is optional; when present it is sent only in the `apiKey` request header. Missing keys do not make NVD unavailable.
+2. Read CVSS from the NVD record in preference order v4.0, v3.1, v3.0, v2. If NVD supplies no base score, report `unscored`; do not estimate or infer one.
+3. Rank with the explicit formula `risk_score = CVSS base score × asset weight × 10`, where the caller selects `critical=1.0`, `high=0.8`, `medium=0.6`, or `low=0.4`. Unscored items sort last.
+4. Reuse `threat_intel_cache` with source `nvd` and `expires_at`. Successful lookups use `NVD_CACHE_TTL_SECONDS` (24 hours); timeouts, HTTP 403/429, 404, and parse errors use `NVD_ERROR_TTL_SECONDS` (300 seconds).
+5. Expose `POST /api/v1/vulnerabilities/lookup` and `/prioritize` (maximum 25 items) and the `#vulnerabilities` queue dashboard. No remediation action is executed.
+
+#### Consequences
+- **Positive:** One deterministic, explainable ranking rule. Missing CVSS data is visible instead of fabricated. A cached NVD outage does not stall the queue, and the optional key only affects rate limits.
+- **Negative:** The score is still CVSS-base-only; EPSS, CISA KEV, exploit maturity, and environment exposure are not yet part of the formula. Asset criticality is manually selected until an asset inventory exists. NVD without a key can be rate limited, and the shared cache table has no database-native TTL job.
 

@@ -11,6 +11,7 @@ from backend.app.services.phishguard.classifier import (
     analyze_email,
     record_analysis,
 )
+from backend.app.services.threat_intel import evidence_for_text
 
 router = APIRouter()
 
@@ -31,6 +32,12 @@ def analyze_email_endpoint(
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc
     except PhishguardUnavailable as exc:
         raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(exc)) from exc
+
+    probability = result["phishing_probability"]
+    intelligence = evidence_for_text(
+        db, "\n".join((payload.subject, payload.sender, payload.body))
+    )
+    result["phishing_probability"] = probability
 
     recorded = False
     duplicate = False
@@ -58,6 +65,7 @@ def analyze_email_endpoint(
         token_contributions=result["token_contributions"],
         suspicious_urls=result.get("suspicious_urls") or [],
         attribution_note=result["attribution_note"],
+        threat_intelligence=intelligence,
         recorded=recorded,
         duplicate=duplicate,
         event_id=event_id,

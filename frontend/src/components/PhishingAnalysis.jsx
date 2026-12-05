@@ -143,6 +143,15 @@ export default function PhishingAnalysis() {
             </p>
           )}
           {result.record_error && <p className="text-xs text-rose-300">{result.record_error}</p>}
+          {result.threat_intelligence && (
+            <div className="border-t border-slate-800 pt-3">
+              <p className="text-[11px] uppercase tracking-wide text-slate-500">Threat intelligence</p>
+              <p className="text-xs text-slate-400 mt-1">{result.threat_intelligence.detail}</p>
+              <p className="text-xs text-slate-500 mt-1">
+                {result.threat_intelligence.indicators?.length || 0} extracted indicator(s). The phishing probability above is unchanged.
+              </p>
+            </div>
+          )}
         </div>
       )}
     </section>

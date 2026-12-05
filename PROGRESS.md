@@ -1,9 +1,9 @@
 # ThreatIQ — Engineering Execution Journal & Progress Log
 
-**Branch:** `dev/foundation`  
-**Current Phase:** Phase 0 (Foundation & Architecture)  
-**Status:** Phase 0 Completed  
-**Last Updated:** 2026-11-10  
+**Branch:** `dev/foundation`
+**Current Phase:** Phase 4 (URL & Vulnerability Intelligence) — In Progress
+**Status:** Phase 4 In Progress (Modules 4 and 6)
+**Last Updated:** 2026-12-01
 
 ---
 
@@ -224,4 +224,74 @@ npm run build
 ```
 
 Results: **138 passed, 1 warning in 1.66s**. Extension helpers: **2 passed**. Frontend build succeeded (`dist/assets/index-Cug0Suqo.js`). The extension was not loaded in Chrome during this run.
+
+---
+
+## 12. Day 9 — URL and IP reputation
+
+`POST /api/v1/threat-intel/lookup` accepts one URL or one IP. Local heuristics always run. VirusTotal is requested only for a URL when `VIRUSTOTAL_API_KEY` is set. AbuseIPDB is requested only for a public IP when `ABUSEIPDB_API_KEY` is set. A missing key returns `unavailable` and does not call the provider. HTTP 429 and timeouts are cached briefly and do not invent counts. Fresh provider results stay in `threat_intel_cache` until `expires_at` (default 24 hours). Email analysis adds the same evidence and leaves `phishing_probability` unchanged. Recording a lookup stores `threat_score` 0. The page is `#intel`.
+
+Commands:
+
+```text
+.venv\Scripts\python.exe -m pytest backend/tests -q --tb=line
+npm run build
+```
+
+Results: **145 passed, 1 warning in 2.83s**. Frontend build succeeded (`dist/assets/index-CCHm487k.js`). XGBoost, EPSS, and CVSS are not implemented.
+
+`203.0.113.10` is TEST-NET-3. In this Python, `ipaddress` reports `is_global=False` and `is_private=True`, so AbuseIPDB correctly skips it. The mocked public lookup now uses `8.8.8.8` (`is_global=True`). The second lookup is served from cache and does not create another security event. Regression coverage includes `10.1.1.1`, TEST-NET-1 `192.0.2.1`, TEST-NET-2 `198.51.100.10`, and TEST-NET-3 `203.0.113.10`.
+
+```text
+.venv\Scripts\python.exe -m pytest backend/tests -q --tb=line
+```
+
+Result: **148 passed, 1 warning in 2.48s**.
+
+---
+
+## 13. v1 workflow connections
+
+Incidents are stored in `incidents` and must reference existing event IDs. `GET /api/v1/operations/risk` counts stored severities and open incidents. Attack paths count stored source and destination IPs. `POST /api/v1/operations/copilot` searches those rows and does not call a language model. `POST /api/v1/events/cef` parses one CEF record into the existing event pipeline. Assumption checks report the model file, the scikit-learn pin, the destructive-action flag, and whether optional API keys are set, without returning the keys. Loss simulation repeats the caller-supplied bounds with a seed.
+
+```text
+.venv\Scripts\python.exe -m pytest backend/tests -q --tb=line
+npm run build
+```
+
+Results: **161 passed, 3 warnings in 7.43s**. Frontend build succeeded (`dist/assets/index-CyPtM4vm.js`). The extra warnings are the existing Starlette deprecation and FastAPI's HTTP 422 status-constant deprecation.
+
+---
+
+## 14. v1 console
+
+The customer overview no longer shows phase badges or module lifecycle cards. `GET /api/v1/operations/overview` returns the inventory index, a 7-day count of stored `created_at` values (missing days are 0), severity totals, recent alerts, and incidents. Gemini is called only when `GEMINI_API_KEY` is set, and the prompt contains counts and titles, not message bodies or the key. An empty key returns `status=unavailable` and `text=null`. Service health, assumption checks, and the test-event form are on Settings (`#settings`).
+
+```text
+.venv\Scripts\python.exe -m pytest backend/tests -q --tb=line
+npm run build
+```
+
+Results: **163 passed, 3 warnings in 1.95s**. Frontend build succeeded (`dist/assets/index-CTiZIjws.js`). The warnings are the existing Starlette deprecation and FastAPI's HTTP 422 status-constant deprecation.
+
+---
+
+## 13. Day 10 — NVD CVE prioritization
+
+`POST /api/v1/vulnerabilities/lookup` accepts one CVE identifier and an asset criticality of `critical`, `high`, `medium`, or `low`. `POST /api/v1/vulnerabilities/prioritize` accepts up to 25 items, de-duplicates identical CVE/criticality pairs, and returns the queue ordered by risk. `NVD_API_KEY` is optional; when set it is sent only in the `apiKey` request header. NVD API 2.0 is queried by `cveId`.
+
+CVSS values come from the NVD record in this preference order: CVSS v4.0, v3.1, v3.0, v2. A record without a base score stays `unscored`; no score is estimated. The explicit formula is `risk_score = CVSS base score × asset weight × 10`, with weights `critical=1.0`, `high=0.8`, `medium=0.6`, `low=0.4`. Bands are critical ≥ 80, high ≥ 60, medium ≥ 40, low > 0, none = 0. Unscored items rank last.
+
+NVD results reuse the existing `threat_intel_cache` table with source `nvd`, so no migration was added. Successful lookups use `NVD_CACHE_TTL_SECONDS` (default 24 hours); timeouts, HTTP 403/429, 404, and parse errors use `NVD_ERROR_TTL_SECONDS` (default 300 seconds). Timeouts and rate limits return no CVSS and make no attempt to fill the gap. The `#vulnerabilities` page adds CVEs to a queue, re-ranks, removes items, and shows CVSS fields plus the risk explanation. It does not execute remediation.
+
+The tests patch `httpx.Client`; no live NVD request is made during the suite.
+
+Commands:
+
+```text
+.venv\Scripts\python.exe -m pytest backend/tests -q --tb=line
+npm run build
+```
+
+Results: **157 passed, 1 warning in 2.04s**. The warning is the existing Starlette `BlockingPortal` deprecation. The 9 new vulnerability tests cover optional-key headers, mocked NVD lookup, asset weighting, TTL cache reuse, HTTP 429, timeout, empty result, invalid CVE rejection, and prioritization order. Frontend build succeeded: `1494 modules transformed`, `dist/assets/index-vVN_iyPk.js` (221.34 kB), `dist/assets/index-Dy8_BQtn.css` (24.94 kB), built in 2.01s. EPSS and XGBoost URL classification remain **Upcoming**. Module 6 remains **In Progress**.
 

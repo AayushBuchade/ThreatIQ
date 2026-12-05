@@ -17,6 +17,9 @@ services:
       - REDIS_STREAM_NAME=threatiq:events:normalized
       - SECRET_KEY=threatiq-production-secret-change-before-deployment
       - ALLOW_DESTRUCTIVE_ACTIONS=false
+      - VIRUSTOTAL_API_KEY=${VIRUSTOTAL_API_KEY:-}
+      - ABUSEIPDB_API_KEY=${ABUSEIPDB_API_KEY:-}
+      - NVD_API_KEY=${NVD_API_KEY:-}
     depends_on:
       db:
         condition: service_healthy

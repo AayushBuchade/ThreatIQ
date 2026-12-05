@@ -2,19 +2,16 @@ import React, { useState, useEffect } from 'react';
 import { 
   Shield, LayoutDashboard, Terminal, Brain, Mail, Globe, 
   AlertOctagon, Target, Search, ShieldCheck, Bot, GitFork, 
-  CheckSquare, Lock, Menu, X, ChevronRight, Activity
+  Menu, X, Activity
 } from 'lucide-react';
 
-const disabledModules = [
-  { id: 2, name: 'AI Anomaly Detection', phase: 'Phase 2', icon: Brain },
-  { id: 4, name: 'Malicious URL Intelligence', phase: 'Phase 4', icon: Globe },
-  { id: 5, name: 'Cyber Risk Prediction', phase: 'Phase 6', icon: AlertOctagon },
-  { id: 6, name: 'Vulnerability Prioritization', phase: 'Phase 4', icon: Target },
-  { id: 7, name: 'Explainable Threat Analysis', phase: 'Phase 5', icon: Search },
-  { id: 8, name: 'SOC Incident Management', phase: 'Phase 5', icon: ShieldCheck },
-  { id: 9, name: 'AI Security Copilot', phase: 'Phase 7', icon: Bot },
-  { id: 10, name: 'Attack Path Visualization', phase: 'Phase 6', icon: GitFork },
-  { id: 11, name: 'Security Assumption Validation', phase: 'Phase 7', icon: CheckSquare },
+const workflowLinks = [
+  { hash: 'risk', label: 'Risk inventory', icon: AlertOctagon },
+  { hash: 'incidents', label: 'Incidents', icon: ShieldCheck },
+  { hash: 'explain', label: 'Explanation', icon: Search },
+  { hash: 'paths', label: 'Attack paths', icon: GitFork },
+  { hash: 'copilot', label: 'Record search', icon: Bot },
+  { hash: 'simulation', label: 'Loss simulation', icon: Brain },
 ];
 
 export default function Sidebar({ currentSection = 'overview', onNavigate }) {
@@ -24,7 +21,7 @@ export default function Sidebar({ currentSection = 'overview', onNavigate }) {
   useEffect(() => {
     const handleHashChange = () => {
       const hash = window.location.hash.replace('#', '') || 'overview';
-      setActiveSection(hash);
+      setActiveSection(hash === 'developer' ? 'settings' : hash);
     };
 
     window.addEventListener('hashchange', handleHashChange);
@@ -156,53 +153,70 @@ export default function Sidebar({ currentSection = 'overview', onNavigate }) {
                 </a>
 
                 <a
-                  href="#developer"
-                  onClick={() => handleLinkClick('developer')}
+                  href="#intel"
+                  onClick={() => handleLinkClick('intel')}
                   className={`w-full flex items-center justify-between px-3 py-2.5 rounded-lg text-xs font-medium transition-all ${
-                    activeSection === 'developer'
+                    activeSection === 'intel'
+                      ? 'bg-cyan-500/10 text-cyan-300 border border-cyan-500/30 shadow-sm shadow-cyan-500/10'
+                      : 'text-slate-300 hover:text-white hover:bg-slate-800/60 border border-transparent'
+                  }`}
+                >
+                  <div className="flex items-center space-x-2.5">
+                    <Globe className={`w-4 h-4 ${activeSection === 'intel' ? 'text-cyan-400' : 'text-slate-400'}`} />
+                    <span>Threat intelligence</span>
+                  </div>
+                </a>
+
+                <a
+                  href="#vulnerabilities"
+                  onClick={() => handleLinkClick('vulnerabilities')}
+                  className={`w-full flex items-center justify-between px-3 py-2.5 rounded-lg text-xs font-medium transition-all ${
+                    activeSection === 'vulnerabilities'
+                      ? 'bg-cyan-500/10 text-cyan-300 border border-cyan-500/30 shadow-sm shadow-cyan-500/10'
+                      : 'text-slate-300 hover:text-white hover:bg-slate-800/60 border border-transparent'
+                  }`}
+                >
+                  <div className="flex items-center space-x-2.5">
+                    <Target className={`w-4 h-4 ${activeSection === 'vulnerabilities' ? 'text-cyan-400' : 'text-slate-400'}`} />
+                    <span>Vulnerabilities</span>
+                  </div>
+                </a>
+
+                {workflowLinks.map((item) => {
+                  const Icon = item.icon;
+                  const active = activeSection === item.hash;
+                  return (
+                    <a
+                      key={item.hash}
+                      href={`#${item.hash}`}
+                      onClick={() => handleLinkClick(item.hash)}
+                      className={`w-full flex items-center px-3 py-2 rounded-lg text-xs font-medium transition-all ${
+                        active
+                          ? 'bg-cyan-500/10 text-cyan-300 border border-cyan-500/30'
+                          : 'text-slate-300 hover:text-white hover:bg-slate-800/60 border border-transparent'
+                      }`}
+                    >
+                      <Icon className={`w-4 h-4 mr-2 ${active ? 'text-cyan-400' : 'text-slate-400'}`} />
+                      <span>{item.label}</span>
+                    </a>
+                  );
+                })}
+
+                <a
+                  href="#settings"
+                  onClick={() => handleLinkClick('settings')}
+                  className={`w-full flex items-center justify-between px-3 py-2.5 rounded-lg text-xs font-medium transition-all ${
+                    activeSection === 'settings'
                       ? 'bg-slate-800 text-slate-200 border border-slate-700'
                       : 'text-slate-500 hover:text-slate-300 hover:bg-slate-800/40 border border-transparent'
                   }`}
                 >
                   <div className="flex items-center space-x-2.5">
                     <Activity className="w-4 h-4 text-slate-500" />
-                    <span>Developer tools</span>
+                    <span>Settings</span>
                   </div>
                 </a>
               </nav>
-            </div>
-
-            {/* Platform Modules (10 Disabled Modules) */}
-            <div>
-              <div className="px-3 mb-2 flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-                <span>Modules (Planned)</span>
-                <span className="text-[10px] font-mono text-slate-600">9 Disabled</span>
-              </div>
-
-              <div className="space-y-1">
-                {disabledModules.map((module) => {
-                  const Icon = module.icon;
-                  return (
-                    <div
-                      key={module.id}
-                      aria-disabled="true"
-                      title={`${module.name} (${module.phase}) — Planned for future development`}
-                      className="w-full flex items-center justify-between px-3 py-2 rounded-lg text-xs font-medium text-slate-500 bg-slate-900/30 border border-transparent cursor-not-allowed select-none opacity-60"
-                    >
-                      <div className="flex items-center space-x-2.5 truncate mr-2">
-                        <Icon className="w-4 h-4 text-slate-600 shrink-0" />
-                        <span className="truncate">{module.name}</span>
-                      </div>
-                      <div className="flex items-center space-x-1 shrink-0">
-                        <Lock className="w-3 h-3 text-slate-600" />
-                        <span className="text-[9px] px-1 py-0.5 rounded bg-slate-800/80 text-slate-500 font-mono">
-                          {module.phase}
-                        </span>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
             </div>
           </div>
         </div>
@@ -219,7 +233,7 @@ export default function Sidebar({ currentSection = 'overview', onNavigate }) {
             </div>
             <div className="flex items-center justify-between text-[10px] text-slate-500 font-mono">
               <span>Platform</span>
-              <span className="text-slate-400">dev/foundation</span>
+              <span className="text-slate-400">SOC</span>
             </div>
           </div>
         </div>
