@@ -17,97 +17,97 @@ PLATFORM_MODULES: List[Dict[str, Any]] = [
         "id": 1,
         "name": "Real-Time Security Log Monitoring",
         "target_phase": 1,
-        "status": "Upcoming",
-        "tech_scope": "Syslog / CEF / ECS Ingestion",
-        "description": "Multi-source streaming telemetry ingestion, parsing, and real-time event indexing."
+        "status": "In Progress",
+        "tech_scope": "Syslog UDP/TCP and CEF ingest",
+        "description": "Stored security events from syslog and CEF. Live Monitoring polls the database. WebSocket streaming is not implemented."
     },
     {
         "id": 2,
         "name": "AI Anomaly Detection",
         "target_phase": 2,
-        "status": "Upcoming",
-        "tech_scope": "Isolation Forest / Behavioral Scalers",
-        "description": "Unsupervised baseline deviation detection for user logon and network volumetric anomalies."
+        "status": "In Progress",
+        "tech_scope": "On-demand Isolation Forest",
+        "description": "Scores one stored event from earlier rows. No persisted model or offline training pipeline."
     },
     {
         "id": 3,
         "name": "Live Gmail/Outlook Phishing Protection",
         "target_phase": 3,
-        "status": "Upcoming",
-        "tech_scope": "Calibrated Linear SVM / RFC 822",
-        "description": "Ported PHISHGUARD engine analyzing headers, spoofing cues, and token-level NLP."
+        "status": "In Progress",
+        "tech_scope": "Calibrated Linear SVM",
+        "description": "Local email analysis and a browser extension. No mailbox webhook."
     },
     {
         "id": 4,
         "name": "Malicious URL Intelligence",
         "target_phase": 4,
-        "status": "Upcoming",
-        "tech_scope": "XGBoost / Lexical Feature Extractor",
-        "description": "Passive URL defanging, credential phishing detection, and high-risk TLD analysis."
+        "status": "In Progress",
+        "tech_scope": "Local URL checks / optional VirusTotal",
+        "description": "Defanged URL checks and optional provider lookups. No XGBoost model is trained."
     },
     {
         "id": 5,
         "name": "Cyber Risk Prediction & Monitoring",
         "target_phase": 6,
-        "status": "Upcoming",
-        "tech_scope": "Composite Scoring / Time-Series Regressor",
-        "description": "Continuous asset posture tracking, breach likelihood estimation, and trend forecasting."
+        "status": "In Progress",
+        "tech_scope": "Stored-event inventory index",
+        "description": "Counts stored severities and open incidents. It is not a breach-likelihood model."
     },
     {
         "id": 6,
         "name": "Vulnerability Prioritization",
         "target_phase": 4,
-        "status": "Upcoming",
-        "tech_scope": "EPSS / CVSS v3.1 / Threat Intelligence",
-        "description": "Exploit-prediction-weighted patch triage queue ordering vulnerabilities by exploitability."
+        "status": "In Progress",
+        "tech_scope": "NVD CVE / CVSS / Asset Criticality",
+        "description": "NVD CVE records ranked by CVSS base score and caller-supplied asset criticality, with TTL caching."
     },
     {
         "id": 7,
         "name": "Explainable Threat Analysis",
         "target_phase": 5,
-        "status": "Upcoming",
-        "tech_scope": "XAI / Token Weights / LIME / SHAP",
-        "description": "Human-interpretable attributions and decision justifications for SOC analysts."
+        "status": "In Progress",
+        "tech_scope": "Stored attributes and Isolation Forest z-scores",
+        "description": "Shows stored phishing fields and anomaly deviations. LIME and SHAP are not computed."
     },
     {
         "id": 8,
         "name": "SOC Incident Management",
         "target_phase": 5,
-        "status": "Upcoming",
-        "tech_scope": "Case Workflow / PDF Forensic Reports",
-        "description": "Incident lifecycle tracking, triage states, analyst assignment, and formal audit exports."
+        "status": "In Progress",
+        "tech_scope": "Incident records linked to events",
+        "description": "Create and update incident status for stored events. PDF reports are not generated."
     },
     {
         "id": 9,
         "name": "AI Security Copilot",
         "target_phase": 7,
-        "status": "Upcoming",
-        "tech_scope": "LLM Assistant / Triage Playbooks",
-        "description": "Context-aware conversational assistance guiding tier-1 and tier-2 incident triage."
+        "status": "In Progress",
+        "tech_scope": "Database search over stored records",
+        "description": "Answers by listing matching stored events and incidents. No external language model is called."
     },
     {
         "id": 10,
         "name": "Attack Path Visualization",
         "target_phase": 6,
-        "status": "Upcoming",
-        "tech_scope": "Graph Networks / MITRE ATT&CK",
-        "description": "Visual kill-chain topology highlighting lateral movement risks across enterprise assets."
+        "status": "In Progress",
+        "tech_scope": "Counts of stored source and destination IPs",
+        "description": "Draws edges only from stored events. No MITRE ATT&CK graph is inferred."
     },
     {
         "id": 11,
         "name": "Security Assumption Validation",
         "target_phase": 7,
-        "status": "Upcoming",
-        "tech_scope": "Posture Verification / Non-destructive Probes",
-        "description": "Continuous validation that defense controls and configurations hold against assumptions."
+        "status": "In Progress",
+        "tech_scope": "Local configuration checks",
+        "description": "Reports model file, sklearn pin, destructive-action flag, and whether optional API keys are set."
     },
     {
         "id": 12,
         "name": "Risk Investment Simulation",
         "target_phase": 7,
-        "status": "Upcoming",
-        "tech_scope": "Monte Carlo / Cyber Risk Economics",
-        "description": "Cost-benefit and loss-reduction simulations for security budget allocations."
+        "status": "In Progress",
+        "tech_scope": "Seeded simulation from supplied inputs",
+        "description": "Monte Carlo loss from caller-supplied bounds. It is not an observed financial result."
     }
 ]
 

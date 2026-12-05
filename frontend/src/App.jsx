@@ -6,6 +6,9 @@ import ModuleStatusGrid from './components/ModuleStatusGrid';
 import TelemetryFeed from './components/TelemetryFeed';
 import LiveMonitoring from './components/LiveMonitoring';
 import PhishingAnalysis from './components/PhishingAnalysis';
+import ThreatIntelligence from './components/ThreatIntelligence';
+import VulnerabilityDashboard from './components/VulnerabilityDashboard';
+import SocPage from './components/SocPage';
 import { fetchHealth, fetchSystemStatus, fetchModules, fetchEventSummary } from './services/api';
 import { AlertCircle, RefreshCw } from 'lucide-react';
 
@@ -73,6 +76,14 @@ export default function App() {
 
           {section === 'email' && <PhishingAnalysis />}
 
+          {section === 'intel' && <ThreatIntelligence />}
+
+          {section === 'vulnerabilities' && <VulnerabilityDashboard />}
+
+          {['risk', 'paths', 'assumptions', 'incidents', 'explain', 'copilot', 'simulation'].includes(section) && (
+            <SocPage section={section} />
+          )}
+
           {section === 'developer' && (
             <section className="space-y-4">
               <div>
@@ -85,7 +96,7 @@ export default function App() {
             </section>
           )}
 
-          {section !== 'events' && section !== 'developer' && section !== 'email' && (
+          {section !== 'events' && section !== 'developer' && section !== 'email' && section !== 'intel' && section !== 'vulnerabilities' && !['risk', 'paths', 'assumptions', 'incidents', 'explain', 'copilot', 'simulation'].includes(section) && (
             <div className="space-y-6">
               <div id="overview" className="flex flex-col md:flex-row md:items-center justify-between pb-4 border-b border-slate-800 gap-4 scroll-mt-20">
                 <div>

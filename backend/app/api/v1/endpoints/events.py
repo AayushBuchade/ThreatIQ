@@ -4,6 +4,7 @@ Security Event Ingestion & Integration Test Endpoints
 
 from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, Query, status
+from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 from backend.app.db.session import get_db
 from backend.app.schemas.security_event import (
@@ -15,6 +16,7 @@ from backend.app.schemas.security_event import (
     AnomalyAssessmentResponse,
     AnomalyEvaluationResponse,
 )
+from backend.app.core.cef import CefError, parse_cef
 from backend.app.services.anomaly_detector import assess_event, evaluate_labeled_events
 from backend.app.services.event_pipeline import EventPipelineService
 
@@ -63,6 +65,21 @@ def ingest_event(
     """Standard event ingestion endpoint."""
     saved_event, _ = EventPipelineService.ingest_event(db=db, event_in=event_in)
     return SecurityEventResponse.model_validate(saved_event)
+
+
+class CefIngestRequest(BaseModel):
+    message: str = Field(..., min_length=1, max_length=8000)
+
+
+@router.post("/events/cef", response_model=SecurityEventResponse, status_code=status.HTTP_201_CREATED, tags=["Events"])
+def ingest_cef(payload: CefIngestRequest, db: Session = Depends(get_db)) -> SecurityEventResponse:
+    """Parse one CEF record and store it through the existing pipeline."""
+    try:
+        parsed = parse_cef(payload.message)
+    except CefError as exc:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc
+    saved, _latency = EventPipelineService.ingest_event(db, SecurityEventCreate(**parsed))
+    return SecurityEventResponse.model_validate(saved)
 
 
 @router.get(

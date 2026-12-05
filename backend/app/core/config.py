@@ -52,6 +52,22 @@ class Settings(BaseSettings):
     # Enforcement of Zero-Destructive Action Rule
     ALLOW_DESTRUCTIVE_ACTIONS: bool = False
 
+    # Optional reputation providers. Empty means that provider is unavailable.
+    # Keys are never returned by the API or written to logs.
+    VIRUSTOTAL_API_KEY: str = ""
+    ABUSEIPDB_API_KEY: str = ""
+    THREAT_INTEL_TIMEOUT_SECONDS: float = 5.0
+    THREAT_INTEL_CACHE_TTL_SECONDS: int = 86_400
+    THREAT_INTEL_ERROR_TTL_SECONDS: int = 60
+
+    # NVD CVE API 2.0. The API key is optional; without one NVD rate limits
+    # more aggressively but still answers. The key is sent only as a header.
+    NVD_API_KEY: str = ""
+    NVD_API_BASE_URL: str = "https://services.nvd.nist.gov/rest/json/cves/2.0"
+    NVD_TIMEOUT_SECONDS: float = 8.0
+    NVD_CACHE_TTL_SECONDS: int = 86_400
+    NVD_ERROR_TTL_SECONDS: int = 300
+
     model_config = SettingsConfigDict(
         env_file=".env",
         env_file_encoding="utf-8",

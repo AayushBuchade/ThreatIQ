@@ -9,6 +9,8 @@ from backend.app.core.logging import logger
 # Import all models to ensure registered on metadata
 import backend.app.models.system_metric # noqa: F401
 import backend.app.models.security_event # noqa: F401
+import backend.app.models.threat_intel_cache # noqa: F401
+import backend.app.models.incident # noqa: F401
 
 
 def init_db() -> None:

@@ -1,0 +1,256 @@
+"""Workflows over stored events. No generated predictions."""
+
+from __future__ import annotations
+
+import random
+import re
+import uuid
+from collections import Counter
+
+import sklearn
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from backend.app.core.config import settings
+from backend.app.models.incident import Incident
+from backend.app.models.security_event import SecurityEvent
+from backend.app.services.anomaly_detector import assess_event
+from backend.app.services.phishguard.classifier import EXPECTED_SHA256, MODEL_PATH
+
+STATUSES = {"new", "investigating", "remediated", "closed"}
+SEVERITIES = {"low", "medium", "high", "critical"}
+INDEX_BASIS = (
+    "Inventory index = min(100, critical*25 + high*10 + medium*3 + open incidents*5). "
+    "It counts stored rows. It is not a breach prediction."
+)
+_WORD = re.compile(r"[a-z0-9]{4,}")
+
+
+class OperationsError(ValueError):
+    pass
+
+
+def _incident_dict(row: Incident) -> dict:
+    return {
+        "incident_id": row.incident_id,
+        "title": row.title,
+        "status": row.status,
+        "severity": row.severity,
+        "summary": row.summary,
+        "event_ids": list(row.event_ids or []),
+        "created_at": row.created_at,
+        "updated_at": row.updated_at,
+    }
+
+
+def create_incident(db: Session, title: str, severity: str, summary: str, event_ids: list[str]) -> dict:
+    cleaned = []
+    for event_id in event_ids:
+        value = event_id.strip()
+        if value and value not in cleaned:
+            cleaned.append(value)
+    if not cleaned:
+        raise OperationsError("Link at least one stored event.")
+    if len(cleaned) > 20:
+        raise OperationsError("An incident can link at most 20 events.")
+    found = db.execute(select(SecurityEvent.event_id).where(SecurityEvent.event_id.in_(cleaned))).scalars().all()
+    missing = [item for item in cleaned if item not in set(found)]
+    if missing:
+        raise OperationsError("One or more event IDs are not stored.")
+    label = severity.strip().lower()
+    if label not in SEVERITIES:
+        raise OperationsError("Severity must be low, medium, high, or critical.")
+    row = Incident(
+        incident_id=f"inc-{uuid.uuid4().hex[:12]}",
+        title=title.strip()[:200],
+        status="new",
+        severity=label,
+        summary=summary.strip()[:4000],
+        event_ids=cleaned,
+    )
+    if not row.title:
+        raise OperationsError("Title is required.")
+    db.add(row)
+    db.commit()
+    db.refresh(row)
+    return _incident_dict(row)
+
+
+def list_incidents(db: Session, status: str | None = None) -> list[dict]:
+    stmt = select(Incident).order_by(Incident.id.desc())
+    if status:
+        stmt = stmt.where(func.lower(Incident.status) == status.strip().lower())
+    return [_incident_dict(row) for row in db.execute(stmt).scalars()]
+
+
+def update_incident_status(db: Session, incident_id: str, status: str) -> dict | None:
+    label = status.strip().lower()
+    if label not in STATUSES:
+        raise OperationsError("Status must be new, investigating, remediated, or closed.")
+    row = db.execute(select(Incident).where(Incident.incident_id == incident_id)).scalar_one_or_none()
+    if row is None:
+        return None
+    row.status = label
+    db.commit()
+    db.refresh(row)
+    return _incident_dict(row)
+
+
+def inventory_risk(db: Session) -> dict:
+    rows = db.execute(
+        select(func.lower(SecurityEvent.severity), func.count()).group_by(func.lower(SecurityEvent.severity))
+    ).all()
+    counts = {"low": 0, "medium": 0, "high": 0, "critical": 0}
+    for severity, count in rows:
+        if severity in counts:
+            counts[severity] = int(count)
+    open_incidents = db.execute(
+        select(func.count()).select_from(Incident).where(Incident.status.in_(["new", "investigating"]))
+    ).scalar_one()
+    index = min(
+        100,
+        counts["critical"] * 25 + counts["high"] * 10 + counts["medium"] * 3 + int(open_incidents) * 5,
+    )
+    return {
+        "inventory_index": index,
+        "basis": INDEX_BASIS,
+        "by_severity": counts,
+        "open_incidents": int(open_incidents),
+        "stored_events": sum(counts.values()),
+    }
+
+
+def attack_paths(db: Session, limit: int = 40) -> dict:
+    rows = db.execute(
+        select(SecurityEvent.source_ip, SecurityEvent.destination_ip, SecurityEvent.event_type, SecurityEvent.severity)
+        .order_by(SecurityEvent.id.desc())
+        .limit(500)
+    ).all()
+    edges = Counter()
+    for source, dest, event_type, severity in rows:
+        if not source:
+            continue
+        edges[(source, dest or "", event_type, severity)] += 1
+    items = [
+        {"source_ip": source, "destination_ip": dest or None, "event_type": event_type, "severity": severity, "count": count}
+        for (source, dest, event_type, severity), count in edges.most_common(limit)
+    ]
+    return {
+        "basis": "Edges are counts of stored events that have a source IP. No ATT&CK path was inferred.",
+        "edges": items,
+    }
+
+
+def explain_event(db: Session, event_id: str) -> dict | None:
+    event = db.execute(select(SecurityEvent).where(SecurityEvent.event_id == event_id)).scalar_one_or_none()
+    if event is None:
+        return None
+    attributes = event.attributes if isinstance(event.attributes, dict) else {}
+    anomaly = assess_event(db, event_id)
+    return {
+        "event_id": event.event_id,
+        "event_type": event.event_type,
+        "severity": event.severity,
+        "stored_threat_score": event.threat_score,
+        "message": event.message,
+        "stored_attributes": {
+            key: attributes.get(key)
+            for key in ("prediction", "phishing_probability", "model_version", "suspicious_urls", "providers")
+            if key in attributes
+        },
+        "anomaly": anomaly,
+        "note": (
+            "Token weights are returned by email analysis and are not recomputed from the stored preview. "
+            "Anomaly deviations are statistical z-scores, not SHAP. LIME is not run."
+        ),
+    }
+
+
+def copilot_answer(db: Session, question: str) -> dict:
+    words = list(dict.fromkeys(_WORD.findall(question.lower())))[:8]
+    if not words:
+        return {"answer": "No searchable terms were found. No answer was generated.", "events": [], "incidents": []}
+    events = []
+    for row in db.execute(select(SecurityEvent).order_by(SecurityEvent.id.desc()).limit(200)).scalars():
+        blob = f"{row.event_type} {row.message} {row.event_id}".lower()
+        if any(word in blob for word in words):
+            events.append({"event_id": row.event_id, "event_type": row.event_type, "severity": row.severity, "message": row.message[:180]})
+        if len(events) >= 8:
+            break
+    incidents = []
+    for row in db.execute(select(Incident).order_by(Incident.id.desc()).limit(100)).scalars():
+        blob = f"{row.title} {row.summary} {row.incident_id}".lower()
+        if any(word in blob for word in words):
+            incidents.append({"incident_id": row.incident_id, "title": row.title, "status": row.status, "severity": row.severity})
+        if len(incidents) >= 8:
+            break
+    if not events and not incidents:
+        answer = "No stored events or incidents match those terms. No answer was generated."
+    else:
+        answer = (
+            f"Found {len(events)} stored event(s) and {len(incidents)} incident(s). "
+            "This list is a database search, not a model prediction."
+        )
+    return {"answer": answer, "events": events, "incidents": incidents}
+
+
+def assumption_checks() -> list[dict]:
+    checks = []
+    model_ok = MODEL_PATH.is_file()
+    checks.append({
+        "name": "phishing_model_present",
+        "status": "pass" if model_ok else "fail",
+        "detail": "PHISHGUARD model file is present." if model_ok else "PHISHGUARD model file is missing.",
+    })
+    version_ok = sklearn.__version__ == "1.7.2"
+    checks.append({
+        "name": "sklearn_pin",
+        "status": "pass" if version_ok else "fail",
+        "detail": f"Installed scikit-learn is {sklearn.__version__}. The artifact pin is 1.7.2.",
+    })
+    checks.append({
+        "name": "destructive_actions_disabled",
+        "status": "pass" if not settings.ALLOW_DESTRUCTIVE_ACTIONS else "fail",
+        "detail": "Automated destructive actions are disabled." if not settings.ALLOW_DESTRUCTIVE_ACTIONS else "ALLOW_DESTRUCTIVE_ACTIONS is true.",
+    })
+    for name, configured in (
+        ("virustotal_key", bool((settings.VIRUSTOTAL_API_KEY or "").strip())),
+        ("abuseipdb_key", bool((settings.ABUSEIPDB_API_KEY or "").strip())),
+        ("nvd_key", bool((getattr(settings, "NVD_API_KEY", "") or "").strip())),
+    ):
+        checks.append({
+            "name": name,
+            "status": "pass" if configured else "unavailable",
+            "detail": "Configured." if configured else "Not configured. Lookups that need this key stay unavailable.",
+        })
+    checks.append({
+        "name": "model_sha256_constant",
+        "status": "pass" if EXPECTED_SHA256.get("best_model.joblib") else "fail",
+        "detail": "Expected model hash is configured. The hash value is not a secret.",
+    })
+    return checks
+
+
+def simulate_loss(trials: int, loss_low: float, loss_high: float, annual_events: float, seed: int) -> dict:
+    if trials < 100 or trials > 5000:
+        raise OperationsError("Trials must be between 100 and 5000.")
+    if loss_low < 0 or loss_high < loss_low:
+        raise OperationsError("Loss bounds must be non-negative and ordered.")
+    if annual_events < 0:
+        raise OperationsError("Annual events cannot be negative.")
+    rng = random.Random(seed)
+    samples = [rng.uniform(loss_low, loss_high) * annual_events for _ in range(trials)]
+    ordered = sorted(samples)
+    def percentile(rank: float) -> float:
+        index = min(len(ordered) - 1, max(0, int(round(rank * (len(ordered) - 1)))))
+        return round(ordered[index], 2)
+    return {
+        "basis": "Uniform loss per event times the supplied annual event count. This is not an observed loss.",
+        "trials": trials,
+        "seed": seed,
+        "mean": round(sum(samples) / len(samples), 2),
+        "p50": percentile(0.50),
+        "p90": percentile(0.90),
+        "min": round(ordered[0], 2),
+        "max": round(ordered[-1], 2),
+    }

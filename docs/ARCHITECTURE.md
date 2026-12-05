@@ -89,7 +89,7 @@ flowchart TD
 |  3. Phishing Protection           | Live Gmail/Outlook triage, RFC 822 parsing    |
 |  4. Malicious URL Intelligence    | Passive defanging, domain reputation, TLD checks |
 |  5. Cyber Risk Prediction         | Quantitative risk scoring across assets       |
-|  6. Vulnerability Prioritization  | EPSS & CVSS threat contextualization          |
+|  6. Vulnerability Prioritization  | NVD CVE, CVSS & asset criticality ranking     |
 |  7. Explainable Threat Analysis   | Token attribution, feature importance, XAI    |
 |  8. SOC Incident Management       | Case lifecycle, triage states, PDF export     |
 |  9. AI Security Copilot           | Natural language SOC triage recommendations   |

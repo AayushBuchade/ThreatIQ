@@ -4,6 +4,8 @@ from typing import Optional
 
 from pydantic import BaseModel, Field, field_validator
 
+from backend.app.schemas.threat_intel import ThreatIntelligenceBlock
+
 
 class EmailAnalysisRequest(BaseModel):
     subject: str = Field(default="", max_length=998)
@@ -45,6 +47,9 @@ class EmailAnalysisResponse(BaseModel):
     token_contributions: list[TokenContribution]
     suspicious_urls: list[SuspiciousUrl] = Field(default_factory=list)
     attribution_note: str
+    threat_intelligence: ThreatIntelligenceBlock = Field(
+        default_factory=lambda: ThreatIntelligenceBlock(alters_ml_probability=False)
+    )
     recorded: bool
     duplicate: bool
     event_id: Optional[str] = None

@@ -1,8 +1,8 @@
 # ThreatIQ — Granular Tasks Dashboard
 
-**Document Version:** 1.0.0  
-**Tracking Status Policy:** Completed | In Progress | Upcoming | Blocked  
-**Active Phase:** Phase 0 (Foundation & Architecture)  
+**Document Version:** 1.0.0
+**Tracking Status Policy:** Completed | In Progress | Upcoming | Blocked
+**Active Phase:** Phase 4 (URL & Vulnerability Intelligence) — In Progress
 
 ---
 
@@ -62,15 +62,21 @@
 
 ---
 
-## Phase 4: URL & Vulnerability Intelligence (10–14 Days) — [UPCOMING]
+## Phase 4: URL & Vulnerability Intelligence (10–14 Days) — [IN PROGRESS]
 
 | Task ID | Task Description | Target Module | Status |
 |:---:|---|:---:|:---:|
 | **T4.1** | Train and serialize XGBoost URL classification model on lexical features | Module 4 | **Upcoming** |
-| **T4.2** | Build passive URL extraction, defanging, and high-risk TLD intelligence engine | Module 4 | **Upcoming** |
-| **T4.3** | Integrate EPSS (Exploit Prediction Scoring System) and CVSS v3.1 feed ingestion | Module 6 | **Upcoming** |
-| **T4.4** | Build vulnerability prioritization queue and remediation ranking service | Module 6 | **Upcoming** |
-| **T4.5** | Build React URL threat lookup and vulnerability backlog dashboard | Modules 4, 6 | **Upcoming** |
+| **T4.2** | Build passive URL extraction, defanging, and high-risk TLD intelligence engine | Module 4 | **In Progress** |
+| **T4.3** | Integrate EPSS (Exploit Prediction Scoring System) and CVSS v3.1 feed ingestion | Module 6 | **In Progress** |
+| **T4.4** | Build vulnerability prioritization queue and remediation ranking service | Module 6 | **Completed** |
+| **T4.5** | Build React URL threat lookup and vulnerability backlog dashboard | Modules 4, 6 | **Completed** |
+
+**T4.3 evidence:** NVD CVE API 2.0 ingestion is in place and reads CVSS v4.0/v3.1/v3.0/v2 from the NVD record. `NVD_API_KEY` is optional and sent only as a header. The EPSS half is not implemented, so T4.3 remains **In Progress**. See `backend/app/services/vulnerability.py`.
+
+**T4.4 evidence:** `POST /api/v1/vulnerabilities/lookup` and `/prioritize` apply `CVSS base score × asset weight × 10`, rank up to 25 items, and leave missing CVSS scores `unscored`. Results reuse `threat_intel_cache` with source `nvd` and TTLs. 9 mocked tests in `backend/tests/test_vulnerabilities.py`; full suite **157 passed, 1 warning in 2.04s**.
+
+**T4.5 evidence:** `frontend/src/components/VulnerabilityDashboard.jsx` at `#vulnerabilities` supports queue add, server-side re-rank, removal, CVSS detail, and risk explanation. URL lookup remains at `#intel`. Frontend build succeeded (`1494 modules`, `dist/assets/index-vVN_iyPk.js`).
 
 ---
 
