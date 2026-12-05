@@ -9,7 +9,8 @@ const workflowLinks = [
   { hash: 'risk', label: 'Risk inventory', icon: AlertOctagon },
   { hash: 'incidents', label: 'Incidents', icon: ShieldCheck },
   { hash: 'explain', label: 'Explanation', icon: Search },
-  { hash: 'paths', label: 'Attack paths', icon: GitFork },
+  { hash: 'paths', label: 'Observed graph', icon: GitFork },
+  { hash: 'demo', label: 'Demo Lab', icon: Activity },
   { hash: 'copilot', label: 'SOC Copilot', icon: Bot },
   { hash: 'simulation', label: 'Loss simulation', icon: Brain },
 ];

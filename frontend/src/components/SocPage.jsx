@@ -1,8 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import {
   askCopilot, createIncident, explainEvent, fetchAssumptions, fetchIncidents,
-  fetchPaths, fetchRisk, runSimulation, updateIncidentStatus, analyzeEvents, summarizeIncident,
+  fetchPaths, fetchRisk, runSimulation, updateIncidentStatus, analyzeEvents, summarizeIncident, fetchCorrelation,
 } from '../services/api';
+import ObservedGraph from './ObservedGraph';
 
 const card = 'bg-[#111827] border border-slate-800 rounded-xl p-5';
 const input = 'mt-1 w-full rounded-lg bg-[#0a0f1d] border border-slate-700 px-3 py-2 text-sm text-slate-100';
@@ -119,6 +120,7 @@ export default function SocPage({ section }) {
       )}
       {section === 'paths' && (
         <Panel title="Attack paths" note={data?.basis || 'Stored source IPs only.'}>
+          <ObservedGraph />
           <div className={card}>
             {(data?.edges || []).length === 0 && !loading && <p className="text-sm text-slate-400">No stored events have a source IP.</p>}
             <ul className="space-y-2 text-sm">
@@ -160,6 +162,12 @@ export default function SocPage({ section }) {
           }}>
             <input className={input} placeholder="Title" value={form.title || ''} onChange={(event) => setForm({ ...form, title: event.target.value })} />
             <input className={input} placeholder="Event IDs, comma separated" value={form.eventIds || ''} onChange={(event) => setForm({ ...form, eventIds: event.target.value })} />
+            <button type="button" className="text-xs text-cyan-300" onClick={() => setForm({
+              ...form,
+              title: form.title || 'Example incident title',
+              eventIds: form.eventIds || sessionStorage.getItem('threatiq-incident-event') || sessionStorage.getItem('threatiq-explain') || '',
+              severity: form.severity || 'medium',
+            })}>Fill example</button>
             <select className={input} value={form.severity || 'medium'} onChange={(event) => setForm({ ...form, severity: event.target.value })}>
               {['low', 'medium', 'high', 'critical'].map((item) => <option key={item}>{item}</option>)}
             </select>
@@ -190,7 +198,14 @@ export default function SocPage({ section }) {
       )}
       {section === 'explain' && (
         <Panel title="Explanation" note="Stored fields plus an on-demand Isolation Forest assessment. Token weights are not recomputed and LIME is not run.">
-          <form className={card} onSubmit={(event) => { event.preventDefault(); run(() => explainEvent(form.eventId || '')); }}>
+          <form className={card} onSubmit={(event) => {
+            event.preventDefault();
+            run(async () => {
+              const explained = await explainEvent(form.eventId || '');
+              const correlation = await fetchCorrelation(form.eventId || '').catch(() => null);
+              return { ...explained, correlation };
+            });
+          }}>
             <input className={input} placeholder="Event ID" value={form.eventId || ''} onChange={(event) => setForm({ ...form, eventId: event.target.value })} />
             <button className="mt-3 px-3 py-2 rounded-lg bg-cyan-600 text-sm text-white" type="submit">Explain stored event</button>
           </form>
@@ -199,6 +214,17 @@ export default function SocPage({ section }) {
               <p className="text-sm text-white">{data.event_type} · stored threat score {data.stored_threat_score}</p>
               <p className="text-xs text-slate-400 mt-2">{data.note}</p>
               <p className="text-xs text-slate-300 mt-2">Anomaly status: {data.anomaly?.status}. Score: {data.anomaly?.model_score ?? 'not computed'}.</p>
+              {data.correlation && (
+                <div className="mt-3">
+                  <p className="text-xs text-slate-500">{data.correlation.basis}</p>
+                  {(data.correlation.related_events || []).length === 0 && <p className="text-xs text-slate-400 mt-2">No other stored event shares an address or incident.</p>}
+                  <ul className="mt-2 space-y-1 text-xs font-mono text-slate-300">
+                    {(data.correlation.related_events || []).map((item) => (
+                      <li key={item.event_id}>{item.event_id} · {item.event_type}{item.dataset ? ' · synthetic demo' : ''}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
               <button type="button" className="mt-3 px-3 py-2 rounded-lg border border-cyan-800 text-sm text-cyan-200" onClick={() => askModel(() => analyzeEvents([data.event_id], 'Analyze this stored event'))}>Analyze stored event</button>
             </div>
           )}
@@ -211,6 +237,7 @@ export default function SocPage({ section }) {
         <Panel title="SOC Copilot" note="Search stays on stored rows. Gemini runs only when you ask, and only with a configured key. Otherwise the answer is a local summary.">
           <form className={card} onSubmit={(event) => { event.preventDefault(); run(() => askCopilot(form.question || '')); }}>
             <input className={input} placeholder="Search terms" value={form.question || ''} onChange={(event) => setForm({ ...form, question: event.target.value })} />
+            <button type="button" className="mt-2 text-xs text-cyan-300" onClick={() => setForm({ ...form, question: form.question || 'login failure' })}>Fill example</button>
             <div className="mt-3 flex flex-wrap gap-2">
               <button className="px-3 py-2 rounded-lg bg-cyan-600 text-sm text-white" type="submit">Search records</button>
               <button className="px-3 py-2 rounded-lg border border-cyan-800 text-sm text-cyan-200" type="button" onClick={() => {

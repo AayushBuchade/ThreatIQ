@@ -122,6 +122,110 @@ def inventory_risk(db: Session) -> dict:
         "by_severity": counts,
         "open_incidents": int(open_incidents),
         "stored_events": sum(counts.values()),
+        "synthetic_events": _synthetic_count(db),
+    }
+
+
+def _synthetic_count(db: Session) -> int:
+    total = 0
+    for attributes in db.execute(select(SecurityEvent.attributes)).scalars():
+        if isinstance(attributes, dict) and attributes.get("dataset") == "synthetic_demo":
+            total += 1
+    return total
+
+
+DEMO_BASIS = (
+    "These rows are labeled synthetic_demo and were written by the Demo Lab. "
+    "They are not observed detections."
+)
+DEMO_EVENTS = (
+    {
+        "event_type": "auth.login.failed",
+        "severity": "high",
+        "source_ip": "198.51.100.50",
+        "destination_ip": "198.51.100.10",
+        "message": "[synthetic demo] Repeated mailbox login failures. This row is not an observed incident.",
+        "attributes": {"dataset": "synthetic_demo"},
+    },
+    {
+        "event_type": "network.port_scan",
+        "severity": "medium",
+        "source_ip": "198.51.100.50",
+        "destination_ip": "198.51.100.10",
+        "message": "[synthetic demo] Port scan from the same documentation address. This row is not an observed incident.",
+        "attributes": {"dataset": "synthetic_demo"},
+    },
+)
+
+
+def seed_demo_lab(db: Session) -> dict:
+    from backend.app.schemas.security_event import SecurityEventCreate
+    from backend.app.services.event_pipeline import EventPipelineService
+
+    existing = []
+    rows = db.execute(select(SecurityEvent).order_by(SecurityEvent.id.asc())).scalars()
+    for row in rows:
+        attributes = row.attributes if isinstance(row.attributes, dict) else {}
+        if attributes.get("dataset") == "synthetic_demo":
+            existing.append(row.event_id)
+    if len(existing) >= len(DEMO_EVENTS):
+        return {"dataset": "synthetic_demo", "created": False, "event_ids": existing, "basis": DEMO_BASIS}
+    created = list(existing)
+    for spec in DEMO_EVENTS[len(existing):]:
+        saved, _latency = EventPipelineService.ingest_event(db, SecurityEventCreate(**spec))
+        created.append(saved.event_id)
+    return {"dataset": "synthetic_demo", "created": True, "event_ids": created, "basis": DEMO_BASIS}
+
+
+def _event_brief(row: SecurityEvent) -> dict:
+    attributes = row.attributes if isinstance(row.attributes, dict) else {}
+    return {
+        "event_id": row.event_id,
+        "event_type": row.event_type,
+        "severity": row.severity,
+        "source_ip": row.source_ip,
+        "destination_ip": row.destination_ip,
+        "message": (row.message or "")[:160],
+        "dataset": attributes.get("dataset") if attributes.get("dataset") == "synthetic_demo" else None,
+    }
+
+
+def correlate_event(db: Session, event_id: str) -> dict | None:
+    event = db.execute(select(SecurityEvent).where(SecurityEvent.event_id == event_id)).scalar_one_or_none()
+    if event is None:
+        return None
+    related: list[SecurityEvent] = []
+    seen = {event.event_id}
+
+    def add(rows) -> None:
+        for row in rows:
+            if row.event_id in seen or len(related) >= 8:
+                continue
+            seen.add(row.event_id)
+            related.append(row)
+
+    if event.source_ip:
+        add(db.execute(
+            select(SecurityEvent).where(SecurityEvent.source_ip == event.source_ip).order_by(SecurityEvent.id.desc()).limit(8)
+        ).scalars())
+    if event.destination_ip and len(related) < 8:
+        add(db.execute(
+            select(SecurityEvent).where(SecurityEvent.destination_ip == event.destination_ip).order_by(SecurityEvent.id.desc()).limit(8)
+        ).scalars())
+    incidents = []
+    for incident in list_incidents(db):
+        if event.event_id in (incident.get("event_ids") or []):
+            incidents.append({
+                "incident_id": incident["incident_id"],
+                "title": incident["title"],
+                "status": incident["status"],
+                "severity": incident["severity"],
+            })
+    return {
+        "basis": "Related rows share a stored source IP, destination IP, or incident link. No tactic was inferred.",
+        "event_id": event.event_id,
+        "related_events": [_event_brief(row) for row in related],
+        "incidents": incidents,
     }
 
 

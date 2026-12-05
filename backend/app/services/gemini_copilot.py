@@ -167,7 +167,10 @@ def _validate(payload: dict, records: list[dict]) -> dict | None:
             continue
         statement = sanitize_text(str(item.get("statement") or ""), 400)
         cited: list[str] = []
-        for event_id in item.get("event_ids") or []:
+        raw_ids = item.get("event_ids")
+        if not isinstance(raw_ids, list):
+            raw_ids = []
+        for event_id in raw_ids:
             event_id = str(event_id).strip()
             if event_id in allowed and event_id not in cited:
                 cited.append(event_id)
@@ -292,11 +295,21 @@ def _call_gemini(prompt: str) -> tuple[dict | None, str | None]:
     if response.status_code >= 400:
         return None, f"Gemini returned HTTP {response.status_code}. Local fallback was used. No model text was returned."
     try:
-        parts = response.json()["candidates"][0]["content"]["parts"]
-        text = " ".join(part.get("text", "") for part in parts).strip()
+        body = response.json()
     except Exception:
-        logger.error("Gemini copilot response could not be read")
-        text = ""
+        logger.error("Gemini copilot response was not JSON")
+        return None, "Gemini returned malformed JSON. Local fallback was used."
+    if not isinstance(body, dict):
+        return None, "Gemini returned a malformed response. Local fallback was used."
+    candidates = body.get("candidates")
+    if not isinstance(candidates, list) or not candidates or not isinstance(candidates[0], dict):
+        return None, "Gemini returned no candidates. Local fallback was used."
+    content = candidates[0].get("content")
+    parts = content.get("parts") if isinstance(content, dict) else None
+    if not isinstance(parts, list):
+        return None, "Gemini returned malformed content. Local fallback was used."
+    texts = [part.get("text", "") for part in parts if isinstance(part, dict) and isinstance(part.get("text"), str)]
+    text = " ".join(texts).strip()
     parsed = _parse_model_text(text) if text else None
     if parsed is None:
         return None, "Gemini returned no usable JSON. Local fallback was used."

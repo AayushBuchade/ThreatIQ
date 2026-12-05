@@ -14,10 +14,12 @@ from backend.app.services.operations import (
     attack_paths,
     command_overview,
     copilot_answer,
+    correlate_event,
     create_incident,
     explain_event,
     inventory_risk,
     list_incidents,
+    seed_demo_lab,
     simulate_loss,
     update_incident_status,
 )
@@ -85,6 +87,19 @@ def get_risk(db: Session = Depends(get_db)) -> dict:
 @router.get("/operations/paths")
 def get_paths(db: Session = Depends(get_db)) -> dict:
     return attack_paths(db)
+
+
+@router.get("/operations/correlation/{event_id}")
+def get_correlation(event_id: str, db: Session = Depends(get_db)) -> dict:
+    result = correlate_event(db, event_id)
+    if result is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Event not found")
+    return result
+
+
+@router.post("/operations/demo-lab")
+def post_demo_lab(db: Session = Depends(get_db)) -> dict:
+    return seed_demo_lab(db)
 
 
 @router.get("/operations/assumptions")

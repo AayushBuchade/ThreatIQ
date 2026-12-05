@@ -115,6 +115,7 @@ export default function ThreatIntelligence() {
             placeholder={kind === 'url' ? 'https://example.com/path' : '8.8.8.8'}
             className="mt-1 w-full rounded-lg bg-[#0a0f1d] border border-slate-700 px-3 py-2 text-sm text-slate-100"
           />
+          <button type="button" className="mt-2 text-cyan-300" onClick={() => setValue(kind === 'url' ? 'http://example.com/login' : '8.8.8.8')}>Fill example</button>
         </label>
         <label className="flex items-center gap-2 text-xs text-slate-300">
           <input type="checkbox" checked={record} onChange={(event) => setRecord(event.target.checked)} className="accent-cyan-500" />

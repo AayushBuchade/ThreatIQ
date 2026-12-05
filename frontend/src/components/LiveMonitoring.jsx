@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AlertCircle, Pause, Play, RefreshCw, Search, X } from 'lucide-react';
+import InvestigationLinks from './InvestigationLinks';
 import { fetchAnomalyEvaluation, fetchEventAnomaly, fetchEventSummary, fetchRecentEvents } from '../services/api';
 
 const PAGE_LIMIT = 100;
@@ -42,7 +43,7 @@ function CountCard({ label, value, tone, hint }) {
 export default function LiveMonitoring() {
   const [severity, setSeverity] = useState('');
   const [eventType, setEventType] = useState('');
-  const [sourceIp, setSourceIp] = useState('');
+  const [sourceIp, setSourceIp] = useState(() => sessionStorage.getItem('threatiq-source-ip') || '');
   const [searchInput, setSearchInput] = useState('');
   const [search, setSearch] = useState('');
   const [events, setEvents] = useState([]);
@@ -62,6 +63,10 @@ export default function LiveMonitoring() {
   useEffect(() => {
     assessmentsRef.current = assessments;
   }, [assessments]);
+
+  useEffect(() => {
+    sessionStorage.removeItem('threatiq-source-ip');
+  }, []);
 
   useEffect(() => {
     const timer = setTimeout(() => setSearch(searchInput.trim()), 300);
@@ -386,6 +391,7 @@ export default function LiveMonitoring() {
                 value={selected.threat_score === null || selected.threat_score === undefined ? '—' : String(selected.threat_score)}
               />
               <p className="text-[11px] text-slate-500 -mt-2">Saved at ingest. This is not the Isolation Forest score.</p>
+              <InvestigationLinks eventId={selected.event_id} sourceIp={selected.source_ip} />
               <AnomalyPanel assessment={assessments[selected.event_id]} />
               <Detail label="Created" value={formatTimestamp(selected.created_at)} />
               <Detail label="Updated" value={formatTimestamp(selected.updated_at)} />

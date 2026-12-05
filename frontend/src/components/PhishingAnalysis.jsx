@@ -76,6 +76,17 @@ export default function PhishingAnalysis() {
             className="mt-1 w-full rounded-lg bg-[#0a0f1d] border border-slate-700 px-3 py-2 text-sm text-slate-100"
           />
         </label>
+        <button
+          type="button"
+          className="text-xs text-cyan-300"
+          onClick={() => {
+            setSubject('Example: account notice');
+            setSender('example-sender@example.com');
+            setBody('This is example text for the form. It is not a stored alert. Please review the account notice.');
+          }}
+        >
+          Fill example
+        </button>
         <label className="flex items-center gap-2 text-xs text-slate-300">
           <input
             type="checkbox"

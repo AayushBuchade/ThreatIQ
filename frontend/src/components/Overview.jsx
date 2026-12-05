@@ -1,13 +1,14 @@
 import React, { useEffect, useState } from 'react';
 import { AlertCircle, ArrowRight } from 'lucide-react';
 import { fetchOverview } from '../services/api';
+import InvestigationLinks from './InvestigationLinks';
 
 const card = 'bg-[#111827] border border-slate-800 rounded-xl p-4';
 
 export default function Overview() {
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
-  const [loading, setLoading] = useState(true);
+  const [showGuide, setShowGuide] = useState(() => localStorage.getItem('threatiq-onboarding-dismissed') !== '1');
 
   const load = () => {
     setLoading(true);
@@ -35,6 +36,25 @@ export default function Overview() {
         </div>
         <button type="button" onClick={load} className="px-3 py-1.5 rounded-lg border border-slate-700 text-xs text-slate-300">Refresh</button>
       </div>
+      {showGuide && (
+        <section className="bg-[#111827] border border-cyan-900 rounded-xl p-4">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <h2 className="text-sm text-white">Start an investigation</h2>
+              <p className="text-xs text-slate-400 mt-1">Use stored records. Example buttons fill forms and do not submit a result.</p>
+            </div>
+            <button type="button" className="text-xs text-slate-400" onClick={() => { localStorage.setItem('threatiq-onboarding-dismissed', '1'); setShowGuide(false); }}>Dismiss</button>
+          </div>
+          <div className="mt-3 flex flex-wrap gap-2 text-xs">
+            <a className="px-2 py-1 rounded border border-slate-700 text-cyan-300" href="#events">Live monitoring</a>
+            <a className="px-2 py-1 rounded border border-slate-700 text-cyan-300" href="#email">Email analysis</a>
+            <a className="px-2 py-1 rounded border border-slate-700 text-cyan-300" href="#intel">Threat intelligence</a>
+            <a className="px-2 py-1 rounded border border-slate-700 text-cyan-300" href="#vulnerabilities">Vulnerabilities</a>
+            <a className="px-2 py-1 rounded border border-slate-700 text-cyan-300" href="#paths">Observed graph</a>
+            <a className="px-2 py-1 rounded border border-slate-700 text-cyan-300" href="#demo">Demo Lab</a>
+          </div>
+        </section>
+      )}
       {loading && <p className="text-sm text-slate-400">Loading stored metrics…</p>}
       {error && (
         <div className="p-4 rounded-xl bg-rose-500/10 border border-rose-500/20 text-rose-300 text-sm flex gap-2">
@@ -58,6 +78,9 @@ export default function Overview() {
             ))}
           </div>
           <p className="text-xs text-slate-500">{data.risk.basis}</p>
+          {data.risk.synthetic_events > 0 && (
+            <p className="text-xs text-amber-200">Includes {data.risk.synthetic_events} labeled synthetic demo row(s). They are not observed detections.</p>
+          )}
           <div className="grid lg:grid-cols-5 gap-4">
             <section className={`${card} lg:col-span-3`}>
               <h2 className="text-sm text-white">Activity, last 7 days</h2>
@@ -97,6 +120,7 @@ export default function Overview() {
                       <p className="text-sm text-slate-100">{alert.event_type} · {alert.severity}</p>
                       <p className="text-xs text-slate-500 mt-1">{alert.message}</p>
                     </a>
+                    <div className="mt-2"><InvestigationLinks eventId={alert.event_id} sourceIp={alert.source_ip} /></div>
                   </li>
                 ))}
               </ul>
