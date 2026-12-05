@@ -276,6 +276,19 @@ Results: **163 passed, 3 warnings in 1.95s**. Frontend build succeeded (`dist/as
 
 ---
 
+## 15. On-demand SOC Copilot
+
+`POST /api/v1/operations/copilot` still returns the database search. Gemini is added only when `use_gemini` is true. `POST /api/v1/operations/copilot/events` and `POST /api/v1/operations/incidents/{incident_id}/summary` also call Gemini only for that request. Evidence is sanitized, wrapped as untrusted text, and limited by `GEMINI_MAX_INPUT_TOKENS`. Responses must be JSON whose citations are stored event IDs and whose score claims match the stored threat score or phishing probability. Rejected citations and score conflicts discard the model text and return a local summary. Successful Gemini answers are cached in `threat_intel_cache` under source `gemini`. A missing key does not call Gemini.
+
+```text
+.venv\Scripts\python.exe -m pytest backend/tests -q --tb=line
+npm run build
+```
+
+Results: **169 passed, 3 warnings in 6.97s**. The previous 163 tests still pass. Frontend build succeeded (`dist/assets/index-WqBF3G4t.js`).
+
+---
+
 ## 13. Day 10 — NVD CVE prioritization
 
 `POST /api/v1/vulnerabilities/lookup` accepts one CVE identifier and an asset criticality of `critical`, `high`, `medium`, or `low`. `POST /api/v1/vulnerabilities/prioritize` accepts up to 25 items, de-duplicates identical CVE/criticality pairs, and returns the queue ordered by risk. `NVD_API_KEY` is optional; when set it is sent only in the `apiKey` request header. NVD API 2.0 is queried by `cveId`.

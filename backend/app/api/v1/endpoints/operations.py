@@ -7,6 +7,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from backend.app.db.session import get_db
+from backend.app.services.gemini_copilot import analyze_events, summarize_incident
 from backend.app.services.operations import (
     OperationsError,
     assumption_checks,
@@ -35,8 +36,28 @@ class IncidentStatusUpdate(BaseModel):
     status: str
 
 
+class CopilotTurn(BaseModel):
+    role: str
+    text: str = Field(..., max_length=500)
+
+
 class CopilotRequest(BaseModel):
     question: str = Field(..., min_length=1, max_length=500)
+    event_ids: list[str] = Field(default_factory=list, max_length=8)
+    history: list[CopilotTurn] = Field(default_factory=list, max_length=6)
+    use_gemini: bool = False
+
+
+class EventAnalysisRequest(BaseModel):
+    event_ids: list[str] = Field(..., min_length=1, max_length=8)
+    question: str = Field(default="", max_length=500)
+    history: list[CopilotTurn] = Field(default_factory=list, max_length=6)
+    use_gemini: bool = True
+
+
+class IncidentSummaryRequest(BaseModel):
+    question: str = Field(default="", max_length=500)
+    use_gemini: bool = True
 
 
 class SimulationRequest(BaseModel):
@@ -95,6 +116,25 @@ def post_incident_status(incident_id: str, payload: IncidentStatusUpdate, db: Se
     return updated
 
 
+@router.post("/operations/incidents/{incident_id}/summary")
+def post_incident_summary(incident_id: str, payload: IncidentSummaryRequest, db: Session = Depends(get_db)) -> dict:
+    result = summarize_incident(db, incident_id, payload.question, payload.use_gemini)
+    if result is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Incident not found")
+    return result
+
+
+@router.post("/operations/copilot/events")
+def post_event_analysis(payload: EventAnalysisRequest, db: Session = Depends(get_db)) -> dict:
+    return analyze_events(
+        db,
+        payload.event_ids,
+        payload.question,
+        [turn.model_dump() for turn in payload.history],
+        payload.use_gemini,
+    )
+
+
 @router.get("/operations/explain/{event_id}")
 def get_explanation(event_id: str, db: Session = Depends(get_db)) -> dict:
     result = explain_event(db, event_id)
@@ -105,7 +145,13 @@ def get_explanation(event_id: str, db: Session = Depends(get_db)) -> dict:
 
 @router.post("/operations/copilot")
 def post_copilot(payload: CopilotRequest, db: Session = Depends(get_db)) -> dict:
-    return copilot_answer(db, payload.question)
+    return copilot_answer(
+        db,
+        payload.question,
+        payload.event_ids,
+        [turn.model_dump() for turn in payload.history],
+        payload.use_gemini,
+    )
 
 
 @router.post("/operations/simulate")

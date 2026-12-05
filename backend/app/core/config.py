@@ -73,6 +73,9 @@ class Settings(BaseSettings):
     GEMINI_API_KEY: str = ""
     GEMINI_MODEL: str = "gemini-2.0-flash"
     GEMINI_TIMEOUT_SECONDS: float = 8.0
+    GEMINI_MAX_INPUT_TOKENS: int = 1500
+    GEMINI_MAX_OUTPUT_TOKENS: int = 512
+    GEMINI_CACHE_TTL_SECONDS: int = 3600
 
     model_config = SettingsConfigDict(
         env_file=".env",

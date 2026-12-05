@@ -19,6 +19,7 @@ from backend.app.core.logging import logger
 from backend.app.models.incident import Incident
 from backend.app.models.security_event import SecurityEvent
 from backend.app.services.anomaly_detector import assess_event
+from backend.app.services.gemini_copilot import analyze_events
 from backend.app.services.phishguard.classifier import EXPECTED_SHA256, MODEL_PATH
 
 STATUSES = {"new", "investigating", "remediated", "closed"}
@@ -170,7 +171,13 @@ def explain_event(db: Session, event_id: str) -> dict | None:
     }
 
 
-def copilot_answer(db: Session, question: str) -> dict:
+def copilot_answer(
+    db: Session,
+    question: str,
+    event_ids: list[str] | None = None,
+    history: list[dict] | None = None,
+    use_gemini: bool = False,
+) -> dict:
     words = list(dict.fromkeys(_WORD.findall(question.lower())))[:8]
     if not words:
         return {"answer": "No searchable terms were found. No answer was generated.", "events": [], "incidents": []}
@@ -195,7 +202,11 @@ def copilot_answer(db: Session, question: str) -> dict:
             f"Found {len(events)} stored event(s) and {len(incidents)} incident(s). "
             "This list is a database search, not a model prediction."
         )
-    return {"answer": answer, "events": events, "incidents": incidents}
+    result = {"answer": answer, "events": events, "incidents": incidents}
+    if use_gemini:
+        selected = list(event_ids or []) or [item["event_id"] for item in events]
+        result["analysis"] = analyze_events(db, selected, question, history, True)
+    return result
 
 
 def assumption_checks() -> list[dict]:

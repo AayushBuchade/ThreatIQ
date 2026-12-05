@@ -208,12 +208,33 @@ export function explainEvent(eventId) {
   return fetch(`${API_BASE}/operations/explain/${encodeURIComponent(eventId)}`).then((response) => readApi(response, 'Explanation failed'));
 }
 
-export function askCopilot(question) {
+export function askCopilot(question, options = {}) {
   return fetch(`${API_BASE}/operations/copilot`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ question }),
+    body: JSON.stringify({
+      question,
+      use_gemini: Boolean(options.useGemini),
+      event_ids: options.eventIds || [],
+      history: options.history || [],
+    }),
   }).then((response) => readApi(response, 'Search failed'));
+}
+
+export function analyzeEvents(eventIds, question = '') {
+  return fetch(`${API_BASE}/operations/copilot/events`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ event_ids: eventIds, question, use_gemini: true }),
+  }).then((response) => readApi(response, 'Event analysis failed'));
+}
+
+export function summarizeIncident(incidentId) {
+  return fetch(`${API_BASE}/operations/incidents/${encodeURIComponent(incidentId)}/summary`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ use_gemini: true }),
+  }).then((response) => readApi(response, 'Incident summary failed'));
 }
 
 export function runSimulation(payload) {

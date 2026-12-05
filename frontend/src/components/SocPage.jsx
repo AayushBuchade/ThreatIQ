@@ -1,12 +1,36 @@
 import React, { useEffect, useState } from 'react';
 import {
   askCopilot, createIncident, explainEvent, fetchAssumptions, fetchIncidents,
-  fetchPaths, fetchRisk, runSimulation, updateIncidentStatus,
+  fetchPaths, fetchRisk, runSimulation, updateIncidentStatus, analyzeEvents, summarizeIncident,
 } from '../services/api';
 
 const card = 'bg-[#111827] border border-slate-800 rounded-xl p-5';
 const input = 'mt-1 w-full rounded-lg bg-[#0a0f1d] border border-slate-700 px-3 py-2 text-sm text-slate-100';
 
+function AnalysisCard({ analysis }) {
+  if (!analysis) return null;
+  return (
+    <div className={card}>
+      <p className="text-xs uppercase tracking-wide text-slate-500">{analysis.source} · {analysis.cached ? 'cached' : 'not cached'}</p>
+      <p className="text-sm text-slate-100 mt-2">{analysis.summary}</p>
+      <p className="text-xs text-slate-500 mt-2">{analysis.detail}</p>
+      <ul className="mt-3 space-y-2">
+        {(analysis.findings || []).map((finding) => (
+          <li key={`${finding.event_ids.join('-')}-${finding.statement}`} className="text-xs text-slate-300">
+            {finding.statement}
+            <span className="block font-mono text-cyan-300 mt-1">{finding.event_ids.join(', ')}</span>
+          </li>
+        ))}
+      </ul>
+      {(analysis.missing_event_ids || []).length > 0 && (
+        <p className="text-xs text-amber-200 mt-2">Unverified IDs were not sent: {analysis.missing_event_ids.join(', ')}</p>
+      )}
+      {(analysis.rejected_citations || []).length > 0 && (
+        <p className="text-xs text-amber-200 mt-2">Rejected citations: {analysis.rejected_citations.join(', ')}</p>
+      )}
+    </div>
+  );
+}
 function Panel({ title, note, children }) {
   return (
     <section className="space-y-4">
@@ -23,6 +47,10 @@ export default function SocPage({ section }) {
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+  const [analysis, setAnalysis] = useState(null);
+  const [analysisError, setAnalysisError] = useState('');
+  const [analysisLoading, setAnalysisLoading] = useState(false);
+  const [thread, setThread] = useState([]);
   const [form, setForm] = useState(() => ({ eventId: sessionStorage.getItem('threatiq-explain') || '' }));
 
   useEffect(() => {
@@ -30,6 +58,9 @@ export default function SocPage({ section }) {
     setData(null);
     setError('');
     setLoading(false);
+    setAnalysis(null);
+    setAnalysisError('');
+    setThread([]);
     const loaders = {
       risk: fetchRisk,
       paths: fetchPaths,
@@ -44,6 +75,19 @@ export default function SocPage({ section }) {
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
   }, [section]);
+
+  const askModel = async (action) => {
+    setAnalysisError('');
+    setAnalysisLoading(true);
+    try {
+      setAnalysis(await action());
+    } catch (err) {
+      setAnalysis(null);
+      setAnalysisError(err.message);
+    } finally {
+      setAnalysisLoading(false);
+    }
+  };
 
   const run = async (action) => {
     setError('');
@@ -134,9 +178,13 @@ export default function SocPage({ section }) {
                       return fetchIncidents();
                     })}>{status}</button>
                   ))}
+                  <button type="button" className="text-xs px-2 py-1 rounded border border-cyan-800 text-cyan-300" onClick={() => askModel(() => summarizeIncident(incident.incident_id))}>Summarize</button>
                 </div>
+                {analysis?.incident_id === incident.incident_id && <div className="mt-3"><AnalysisCard analysis={analysis} /></div>}
               </article>
             ))}
+            {analysisLoading && <p className="text-sm text-slate-400">Requesting summary…</p>}
+            {analysisError && <p className="text-sm text-rose-300">{analysisError}</p>}
           </div>
         </Panel>
       )}
@@ -151,22 +199,57 @@ export default function SocPage({ section }) {
               <p className="text-sm text-white">{data.event_type} · stored threat score {data.stored_threat_score}</p>
               <p className="text-xs text-slate-400 mt-2">{data.note}</p>
               <p className="text-xs text-slate-300 mt-2">Anomaly status: {data.anomaly?.status}. Score: {data.anomaly?.model_score ?? 'not computed'}.</p>
+              <button type="button" className="mt-3 px-3 py-2 rounded-lg border border-cyan-800 text-sm text-cyan-200" onClick={() => askModel(() => analyzeEvents([data.event_id], 'Analyze this stored event'))}>Analyze stored event</button>
             </div>
           )}
+          {analysisLoading && section === 'explain' && <p className="text-sm text-slate-400">Requesting analysis…</p>}
+          {analysisError && section === 'explain' && <p className="text-sm text-rose-300">{analysisError}</p>}
+          {section === 'explain' && <AnalysisCard analysis={analysis} />}
         </Panel>
       )}
       {section === 'copilot' && (
-        <Panel title="Record search" note="Searches stored events and incidents. It does not call a language model.">
+        <Panel title="SOC Copilot" note="Search stays on stored rows. Gemini runs only when you ask, and only with a configured key. Otherwise the answer is a local summary.">
           <form className={card} onSubmit={(event) => { event.preventDefault(); run(() => askCopilot(form.question || '')); }}>
             <input className={input} placeholder="Search terms" value={form.question || ''} onChange={(event) => setForm({ ...form, question: event.target.value })} />
-            <button className="mt-3 px-3 py-2 rounded-lg bg-cyan-600 text-sm text-white" type="submit">Search records</button>
+            <div className="mt-3 flex flex-wrap gap-2">
+              <button className="px-3 py-2 rounded-lg bg-cyan-600 text-sm text-white" type="submit">Search records</button>
+              <button className="px-3 py-2 rounded-lg border border-cyan-800 text-sm text-cyan-200" type="button" onClick={() => {
+                const question = form.question || '';
+                askModel(async () => {
+                  const result = await askCopilot(question, {
+                    useGemini: true,
+                    history: thread.slice(-6),
+                  });
+                  setData(result);
+                  setThread((current) => [
+                    ...current,
+                    { role: 'user', text: question },
+                    { role: 'assistant', text: result.analysis?.summary || result.answer },
+                  ].slice(-6));
+                  return result.analysis;
+                });
+              }}>Ask Gemini</button>
+            </div>
           </form>
+          {analysisLoading && <p className="text-sm text-slate-400">Requesting analysis…</p>}
+          {analysisError && <p className="text-sm text-rose-300">{analysisError}</p>}
           {data?.answer && (
             <div className={card}>
               <p className="text-sm text-slate-200">{data.answer}</p>
               <ul className="mt-3 space-y-1 text-xs font-mono text-slate-400">
                 {(data.events || []).map((item) => <li key={item.event_id}>{item.event_id} · {item.event_type}</li>)}
                 {(data.incidents || []).map((item) => <li key={item.incident_id}>{item.incident_id} · {item.title}</li>)}
+              </ul>
+            </div>
+          )}
+          <AnalysisCard analysis={analysis} />
+          {thread.length > 0 && (
+            <div className={card}>
+              <p className="text-xs uppercase tracking-wide text-slate-500">Conversation</p>
+              <ul className="mt-2 space-y-2">
+                {thread.map((turn, index) => (
+                  <li key={`${turn.role}-${index}`} className="text-xs text-slate-300"><span className="text-cyan-300">{turn.role}</span> · {turn.text}</li>
+                ))}
               </ul>
             </div>
           )}
