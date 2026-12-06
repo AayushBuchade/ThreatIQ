@@ -9,6 +9,7 @@ import ThreatIntelligence from './components/ThreatIntelligence';
 import VulnerabilityDashboard from './components/VulnerabilityDashboard';
 import SocPage from './components/SocPage';
 import Overview from './components/Overview';
+import DemoLab from './components/DemoLab';
 import { fetchHealth, fetchSystemStatus } from './services/api';
 
 function useSection() {
@@ -62,6 +63,8 @@ export default function App() {
           {section === 'intel' && <ThreatIntelligence />}
 
           {section === 'vulnerabilities' && <VulnerabilityDashboard />}
+
+          {section === 'demo' && <DemoLab />}
 
           {['risk', 'paths', 'assumptions', 'incidents', 'explain', 'copilot', 'simulation'].includes(section) && (
             <SocPage section={section} />

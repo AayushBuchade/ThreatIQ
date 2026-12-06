@@ -32,6 +32,10 @@ class Settings(BaseSettings):
     # Security Settings
     SECRET_KEY: str = "threatiq-insecure-development-secret-key-change-in-prod"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 60 * 24  # 1 day
+    # When set, every /api/v1 request must send this value in X-API-Key.
+    # Tests run with ENVIRONMENT=testing and are not challenged.
+    API_ACCESS_TOKEN: str = ""
+    API_MAX_BODY_BYTES: int = 1_000_000
     BACKEND_CORS_ORIGINS: List[str] = [
         "http://localhost:5173",
         "http://127.0.0.1:5173",
@@ -73,6 +77,9 @@ class Settings(BaseSettings):
     GEMINI_API_KEY: str = ""
     GEMINI_MODEL: str = "gemini-2.0-flash"
     GEMINI_TIMEOUT_SECONDS: float = 8.0
+    GEMINI_MAX_INPUT_TOKENS: int = 1500
+    GEMINI_MAX_OUTPUT_TOKENS: int = 512
+    GEMINI_CACHE_TTL_SECONDS: int = 3600
 
     model_config = SettingsConfigDict(
         env_file=".env",

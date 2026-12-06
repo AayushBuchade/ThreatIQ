@@ -8,7 +8,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from backend.app.core.config import settings
 from backend.app.core.logging import logger
-from backend.app.core.security import SecurityHeadersMiddleware
+from backend.app.core.security import ApiAccessMiddleware, SecurityHeadersMiddleware
 from backend.app.api.v1.router import api_router
 from backend.app.db.init_db import init_db
 from backend.app.services.syslog_listener import (
@@ -54,7 +54,8 @@ app = FastAPI(
     lifespan=lifespan
 )
 
-# Apply Security Headers Middleware
+# Apply API access control, then security headers, then CORS.
+app.add_middleware(ApiAccessMiddleware)
 app.add_middleware(SecurityHeadersMiddleware)
 
 # Apply CORS Middleware

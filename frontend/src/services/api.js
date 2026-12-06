@@ -5,8 +5,15 @@
 
 const API_BASE = '/api/v1';
 
+function apiFetch(url, options = {}) {
+  const headers = { ...(options.headers || {}) };
+  const token = import.meta.env.VITE_API_ACCESS_TOKEN || '';
+  if (token) headers['X-API-Key'] = token;
+  return globalThis.fetch(url, { ...options, headers });
+}
+
 export async function fetchHealth() {
-  const response = await fetch(`${API_BASE}/health`);
+  const response = await apiFetch(`${API_BASE}/health`);
   if (!response.ok) {
     throw new Error(`Health check failed with status: ${response.status}`);
   }
@@ -14,7 +21,7 @@ export async function fetchHealth() {
 }
 
 export async function fetchSystemStatus() {
-  const response = await fetch(`${API_BASE}/system/status`);
+  const response = await apiFetch(`${API_BASE}/system/status`);
   if (!response.ok) {
     throw new Error(`Failed to fetch system status: ${response.status}`);
   }
@@ -22,7 +29,7 @@ export async function fetchSystemStatus() {
 }
 
 export async function fetchModules() {
-  const response = await fetch(`${API_BASE}/system/modules`);
+  const response = await apiFetch(`${API_BASE}/system/modules`);
   if (!response.ok) {
     throw new Error(`Failed to fetch modules status: ${response.status}`);
   }
@@ -30,7 +37,7 @@ export async function fetchModules() {
 }
 
 export async function sendTelemetryPing(sampleData = {}) {
-  const response = await fetch(`${API_BASE}/events/test-ping`, {
+  const response = await apiFetch(`${API_BASE}/events/test-ping`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -55,7 +62,7 @@ function eventQuery(params = {}, { includeLimit = false } = {}) {
 }
 
 export async function fetchRecentEvents(params = {}) {
-  const response = await fetch(`${API_BASE}/events/recent${eventQuery(params, { includeLimit: true })}`);
+  const response = await apiFetch(`${API_BASE}/events/recent${eventQuery(params, { includeLimit: true })}`);
   if (!response.ok) {
     throw new Error(`Failed to fetch recent events: ${response.status}`);
   }
@@ -63,7 +70,7 @@ export async function fetchRecentEvents(params = {}) {
 }
 
 export async function fetchAnomalyEvaluation() {
-  const response = await fetch(`${API_BASE}/events/anomaly-evaluation`);
+  const response = await apiFetch(`${API_BASE}/events/anomaly-evaluation`);
   if (!response.ok) {
     throw new Error(`Failed to load anomaly evaluation: ${response.status}`);
   }
@@ -71,7 +78,7 @@ export async function fetchAnomalyEvaluation() {
 }
 
 export async function fetchEventAnomaly(eventId) {
-  const response = await fetch(`${API_BASE}/events/${encodeURIComponent(eventId)}/anomaly`);
+  const response = await apiFetch(`${API_BASE}/events/${encodeURIComponent(eventId)}/anomaly`);
   if (!response.ok) {
     throw new Error(`Failed to assess anomaly: ${response.status}`);
   }
@@ -79,7 +86,7 @@ export async function fetchEventAnomaly(eventId) {
 }
 
 export async function analyzeEmail(payload) {
-  const response = await fetch(`${API_BASE}/email/analyze`, {
+  const response = await apiFetch(`${API_BASE}/email/analyze`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
@@ -98,7 +105,7 @@ export async function analyzeEmail(payload) {
 }
 
 export async function lookupThreatIntel(payload) {
-  const response = await fetch(`${API_BASE}/threat-intel/lookup`, {
+  const response = await apiFetch(`${API_BASE}/threat-intel/lookup`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
@@ -117,7 +124,7 @@ export async function lookupThreatIntel(payload) {
 }
 
 export async function fetchEventSummary(params = {}) {
-  const response = await fetch(`${API_BASE}/events/summary${eventQuery(params)}`);
+  const response = await apiFetch(`${API_BASE}/events/summary${eventQuery(params)}`);
   if (!response.ok) {
     throw new Error(`Failed to fetch event summary: ${response.status}`);
   }
@@ -134,7 +141,7 @@ function vulnerabilityError(data, fallback) {
 }
 
 export async function assessVulnerability(payload) {
-  const response = await fetch(`${API_BASE}/vulnerabilities/lookup`, {
+  const response = await apiFetch(`${API_BASE}/vulnerabilities/lookup`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
@@ -147,7 +154,7 @@ export async function assessVulnerability(payload) {
 }
 
 export async function prioritizeVulnerabilities(payload) {
-  const response = await fetch(`${API_BASE}/vulnerabilities/prioritize`, {
+  const response = await apiFetch(`${API_BASE}/vulnerabilities/prioritize`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
@@ -169,27 +176,35 @@ async function readApi(response, fallback) {
 }
 
 export function fetchOverview() {
-  return fetch(`${API_BASE}/operations/overview`).then((response) => readApi(response, 'Overview failed'));
+  return apiFetch(`${API_BASE}/operations/overview`).then((response) => readApi(response, 'Overview failed'));
 }
 
 export function fetchRisk() {
-  return fetch(`${API_BASE}/operations/risk`).then((response) => readApi(response, 'Risk summary failed'));
+  return apiFetch(`${API_BASE}/operations/risk`).then((response) => readApi(response, 'Risk summary failed'));
 }
 
 export function fetchPaths() {
-  return fetch(`${API_BASE}/operations/paths`).then((response) => readApi(response, 'Attack path query failed'));
+  return apiFetch(`${API_BASE}/operations/paths`).then((response) => readApi(response, 'Attack path query failed'));
+}
+
+export function fetchCorrelation(eventId) {
+  return apiFetch(`${API_BASE}/operations/correlation/${encodeURIComponent(eventId)}`).then((response) => readApi(response, 'Correlation failed'));
+}
+
+export function seedDemoLab() {
+  return apiFetch(`${API_BASE}/operations/demo-lab`, { method: 'POST' }).then((response) => readApi(response, 'Demo lab was not created'));
 }
 
 export function fetchAssumptions() {
-  return fetch(`${API_BASE}/operations/assumptions`).then((response) => readApi(response, 'Assumption checks failed'));
+  return apiFetch(`${API_BASE}/operations/assumptions`).then((response) => readApi(response, 'Assumption checks failed'));
 }
 
 export function fetchIncidents() {
-  return fetch(`${API_BASE}/operations/incidents`).then((response) => readApi(response, 'Incident list failed'));
+  return apiFetch(`${API_BASE}/operations/incidents`).then((response) => readApi(response, 'Incident list failed'));
 }
 
 export function createIncident(payload) {
-  return fetch(`${API_BASE}/operations/incidents`, {
+  return apiFetch(`${API_BASE}/operations/incidents`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
@@ -197,7 +212,7 @@ export function createIncident(payload) {
 }
 
 export function updateIncidentStatus(incidentId, statusValue) {
-  return fetch(`${API_BASE}/operations/incidents/${encodeURIComponent(incidentId)}/status`, {
+  return apiFetch(`${API_BASE}/operations/incidents/${encodeURIComponent(incidentId)}/status`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ status: statusValue }),
@@ -205,19 +220,40 @@ export function updateIncidentStatus(incidentId, statusValue) {
 }
 
 export function explainEvent(eventId) {
-  return fetch(`${API_BASE}/operations/explain/${encodeURIComponent(eventId)}`).then((response) => readApi(response, 'Explanation failed'));
+  return apiFetch(`${API_BASE}/operations/explain/${encodeURIComponent(eventId)}`).then((response) => readApi(response, 'Explanation failed'));
 }
 
-export function askCopilot(question) {
-  return fetch(`${API_BASE}/operations/copilot`, {
+export function askCopilot(question, options = {}) {
+  return apiFetch(`${API_BASE}/operations/copilot`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ question }),
+    body: JSON.stringify({
+      question,
+      use_gemini: Boolean(options.useGemini),
+      event_ids: options.eventIds || [],
+      history: options.history || [],
+    }),
   }).then((response) => readApi(response, 'Search failed'));
 }
 
+export function analyzeEvents(eventIds, question = '') {
+  return apiFetch(`${API_BASE}/operations/copilot/events`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ event_ids: eventIds, question, use_gemini: true }),
+  }).then((response) => readApi(response, 'Event analysis failed'));
+}
+
+export function summarizeIncident(incidentId) {
+  return apiFetch(`${API_BASE}/operations/incidents/${encodeURIComponent(incidentId)}/summary`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ use_gemini: true }),
+  }).then((response) => readApi(response, 'Incident summary failed'));
+}
+
 export function runSimulation(payload) {
-  return fetch(`${API_BASE}/operations/simulate`, {
+  return apiFetch(`${API_BASE}/operations/simulate`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
