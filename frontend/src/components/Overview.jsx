@@ -8,6 +8,7 @@ const card = 'bg-[#111827] border border-slate-800 rounded-xl p-4';
 export default function Overview() {
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
+  const [loading, setLoading] = useState(true);
   const [showGuide, setShowGuide] = useState(() => localStorage.getItem('threatiq-onboarding-dismissed') !== '1');
 
   const load = () => {
