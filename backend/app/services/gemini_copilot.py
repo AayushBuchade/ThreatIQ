@@ -268,32 +268,59 @@ def _parse_model_text(text: str) -> dict | None:
     return payload if isinstance(payload, dict) else None
 
 
-def _call_gemini(prompt: str) -> tuple[dict | None, str | None]:
+def gemini_model_order() -> list[str]:
+    primary = (settings.GEMINI_MODEL or "").strip()
+    fallback = (settings.GEMINI_FALLBACK_MODEL or "").strip()
+    models = [primary] if primary else []
+    if fallback and fallback not in models:
+        models.append(fallback)
+    return models or ["gemini-2.0-flash"]
+
+
+def post_gemini(post, prompt: str, *, json_mode: bool):
+    """Try each configured model. Retry only HTTP 429 and 503, up to GEMINI_MAX_RETRIES."""
     key = (settings.GEMINI_API_KEY or "").strip()
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/{settings.GEMINI_MODEL}:generateContent"
-    try:
-        response = httpx.post(
-            url,
-            headers={"x-goog-api-key": key, "content-type": "application/json"},
-            json={
-                "contents": [{"parts": [{"text": prompt}]}],
-                "generationConfig": {
-                    "temperature": 0,
-                    "maxOutputTokens": int(settings.GEMINI_MAX_OUTPUT_TOKENS),
-                    "responseMimeType": "application/json",
-                },
-            },
-            timeout=float(settings.GEMINI_TIMEOUT_SECONDS),
-        )
-    except httpx.TimeoutException:
-        return None, "Gemini timed out. Local fallback was used. No model text was returned."
-    except httpx.HTTPError:
-        logger.error("Gemini copilot request failed")
-        return None, "Gemini request failed. Local fallback was used. No model text was returned."
-    if response.status_code == 429:
-        return None, "Gemini rate limit reached. Local fallback was used. No model text was returned."
-    if response.status_code >= 400:
-        return None, f"Gemini returned HTTP {response.status_code}. Local fallback was used. No model text was returned."
+    attempts = max(0, int(settings.GEMINI_MAX_RETRIES)) + 1
+    last_status = None
+    for model in gemini_model_order():
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+        for _attempt in range(attempts):
+            try:
+                response = post(
+                    url,
+                    headers={"x-goog-api-key": key, "content-type": "application/json"},
+                    json={
+                        "contents": [{"parts": [{"text": prompt}]}],
+                        "generationConfig": {
+                            "temperature": 0,
+                            "maxOutputTokens": int(settings.GEMINI_MAX_OUTPUT_TOKENS),
+                            **({"responseMimeType": "application/json"} if json_mode else {}),
+                        },
+                    },
+                    timeout=float(settings.GEMINI_TIMEOUT_SECONDS),
+                )
+            except httpx.TimeoutException:
+                return None, "Gemini timed out. No model text was returned."
+            except httpx.HTTPError:
+                logger.error("Gemini request failed")
+                return None, "Gemini request failed. No model text was returned."
+            if response.status_code in (429, 503):
+                last_status = response.status_code
+                continue
+            if response.status_code >= 400:
+                return None, f"Gemini returned HTTP {response.status_code}. No model text was returned."
+            return response, None
+    if last_status == 429:
+        return None, "Gemini rate limit reached. No model text was returned."
+    return None, f"Gemini returned HTTP {last_status}. No model text was returned."
+
+
+def _call_gemini(prompt: str) -> tuple[dict | None, str | None]:
+    response, failure = post_gemini(httpx.post, prompt, json_mode=True)
+    if failure or response is None:
+        if failure and "Local fallback" not in failure:
+            failure = failure.replace("No model text was returned.", "Local fallback was used. No model text was returned.")
+        return None, failure or "Gemini request failed. Local fallback was used. No model text was returned."
     try:
         body = response.json()
     except Exception:

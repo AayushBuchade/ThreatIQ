@@ -19,7 +19,7 @@ from backend.app.core.logging import logger
 from backend.app.models.incident import Incident
 from backend.app.models.security_event import SecurityEvent
 from backend.app.services.anomaly_detector import assess_event
-from backend.app.services.gemini_copilot import analyze_events
+from backend.app.services.gemini_copilot import analyze_events, post_gemini
 from backend.app.services.phishguard.classifier import EXPECTED_SHA256, MODEL_PATH
 
 STATUSES = {"new", "investigating", "remediated", "closed"}
@@ -101,37 +101,35 @@ def update_incident_status(db: Session, incident_id: str, status: str) -> dict |
     return _incident_dict(row)
 
 
+def _is_synthetic(attributes) -> bool:
+    return isinstance(attributes, dict) and attributes.get("dataset") == "synthetic_demo"
+
+
 def inventory_risk(db: Session) -> dict:
-    rows = db.execute(
-        select(func.lower(SecurityEvent.severity), func.count()).group_by(func.lower(SecurityEvent.severity))
-    ).all()
-    counts = {"low": 0, "medium": 0, "high": 0, "critical": 0}
-    for severity, count in rows:
-        if severity in counts:
-            counts[severity] = int(count)
+    observed = {"low": 0, "medium": 0, "high": 0, "critical": 0}
+    demo = {"low": 0, "medium": 0, "high": 0, "critical": 0}
+    rows = db.execute(select(SecurityEvent.severity, SecurityEvent.attributes)).all()
+    for severity, attributes in rows:
+        key = (severity or "").lower()
+        bucket = demo if _is_synthetic(attributes) else observed
+        if key in bucket:
+            bucket[key] += 1
     open_incidents = db.execute(
         select(func.count()).select_from(Incident).where(Incident.status.in_(["new", "investigating"]))
     ).scalar_one()
     index = min(
         100,
-        counts["critical"] * 25 + counts["high"] * 10 + counts["medium"] * 3 + int(open_incidents) * 5,
+        observed["critical"] * 25 + observed["high"] * 10 + observed["medium"] * 3 + int(open_incidents) * 5,
     )
     return {
         "inventory_index": index,
-        "basis": INDEX_BASIS,
-        "by_severity": counts,
+        "basis": INDEX_BASIS + " Synthetic demo rows are excluded from this index.",
+        "by_severity": observed,
         "open_incidents": int(open_incidents),
-        "stored_events": sum(counts.values()),
-        "synthetic_events": _synthetic_count(db),
+        "stored_events": sum(observed.values()),
+        "synthetic_events": sum(demo.values()),
+        "synthetic_by_severity": demo,
     }
-
-
-def _synthetic_count(db: Session) -> int:
-    total = 0
-    for attributes in db.execute(select(SecurityEvent.attributes)).scalars():
-        if isinstance(attributes, dict) and attributes.get("dataset") == "synthetic_demo":
-            total += 1
-    return total
 
 
 DEMO_BASIS = (
@@ -431,23 +429,11 @@ def gemini_briefing(facts: dict) -> dict:
         "Do not invent events, scores, or recommendations that are not supported by the facts.\n"
         + json.dumps(facts)
     )
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/{settings.GEMINI_MODEL}:generateContent"
-    try:
-        response = httpx.post(
-            url,
-            headers={"x-goog-api-key": key, "content-type": "application/json"},
-            json={"contents": [{"parts": [{"text": prompt}]}]},
-            timeout=float(settings.GEMINI_TIMEOUT_SECONDS),
-        )
-    except httpx.TimeoutException:
-        return {"status": "error", "text": None, "detail": "Gemini timed out. No briefing was generated."}
-    except httpx.HTTPError:
-        logger.error("Gemini briefing request failed")
-        return {"status": "error", "text": None, "detail": "Gemini request failed. No briefing was generated."}
-    if response.status_code == 429:
-        return {"status": "rate_limited", "text": None, "detail": "Gemini rate limit reached. No briefing was generated."}
-    if response.status_code >= 400:
-        return {"status": "error", "text": None, "detail": f"Gemini returned HTTP {response.status_code}. No briefing was generated."}
+    response, failure = post_gemini(httpx.post, prompt, json_mode=False)
+    if failure or response is None:
+        status_name = "rate_limited" if failure and "rate limit" in failure else "error"
+        detail = (failure or "Gemini request failed.").replace("No model text was returned.", "No briefing was generated.")
+        return {"status": status_name, "text": None, "detail": detail}
     try:
         parts = response.json()["candidates"][0]["content"]["parts"]
         text = " ".join(part.get("text", "") for part in parts).strip()

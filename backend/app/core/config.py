@@ -76,6 +76,9 @@ class Settings(BaseSettings):
     # The key is sent only as a request header and is never returned.
     GEMINI_API_KEY: str = ""
     GEMINI_MODEL: str = "gemini-2.0-flash"
+    GEMINI_FALLBACK_MODEL: str = "gemini-2.0-flash-lite"
+    # Extra attempts after the first try, only for HTTP 429 and 503, per model.
+    GEMINI_MAX_RETRIES: int = 1
     GEMINI_TIMEOUT_SECONDS: float = 8.0
     GEMINI_MAX_INPUT_TOKENS: int = 1500
     GEMINI_MAX_OUTPUT_TOKENS: int = 512

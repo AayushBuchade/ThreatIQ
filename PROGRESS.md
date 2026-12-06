@@ -302,6 +302,18 @@ Results: **173 passed, 3 warnings in 2.50s**. The previous 169 tests still pass.
 
 ---
 
+## 17. Risk separation and Gemini retries
+
+`inventory_risk` counts only rows that are not `synthetic_demo`. Demo severity counts are returned as `synthetic_by_severity`. Gemini retries HTTP 429 and 503 up to `GEMINI_MAX_RETRIES` extra attempts per model, then tries `GEMINI_FALLBACK_MODEL`. Other HTTP errors are not retried.
+
+```text
+.venv\Scripts\python.exe -m pytest backend/tests -q --tb=line
+```
+
+Results: **178 passed, 3 warnings in 3.40s**. The previous 173 tests still pass.
+
+---
+
 ## 13. Day 10 — NVD CVE prioritization
 
 `POST /api/v1/vulnerabilities/lookup` accepts one CVE identifier and an asset criticality of `critical`, `high`, `medium`, or `low`. `POST /api/v1/vulnerabilities/prioritize` accepts up to 25 items, de-duplicates identical CVE/criticality pairs, and returns the queue ordered by risk. `NVD_API_KEY` is optional; when set it is sent only in the `apiKey` request header. NVD API 2.0 is queried by `cveId`.

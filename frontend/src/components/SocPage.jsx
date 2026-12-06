@@ -55,6 +55,17 @@ export default function SocPage({ section }) {
   const [form, setForm] = useState(() => ({ eventId: sessionStorage.getItem('threatiq-explain') || '' }));
 
   useEffect(() => {
+    if (section === 'explain') {
+      const eventId = sessionStorage.getItem('threatiq-explain') || '';
+      if (eventId) setForm((current) => ({ ...current, eventId }));
+    }
+    if (section === 'incidents') {
+      const eventId = sessionStorage.getItem('threatiq-incident-event') || '';
+      if (eventId) setForm((current) => ({ ...current, eventIds: current.eventIds || eventId }));
+    }
+  }, [section]);
+
+  useEffect(() => {
     let cancelled = false;
     setData(null);
     setError('');
@@ -116,6 +127,9 @@ export default function SocPage({ section }) {
             ))}
           </div>
           <p className="text-xs text-slate-500">Open incidents: {data?.open_incidents ?? '—'}. Stored events in the four severities: {data?.stored_events ?? '—'}.</p>
+          {data?.synthetic_events > 0 && (
+            <p className="text-xs text-slate-500">Demo metrics, excluded from the index: {data.synthetic_events} synthetic row(s) ({data.synthetic_by_severity?.critical ?? 0} critical, {data.synthetic_by_severity?.high ?? 0} high, {data.synthetic_by_severity?.medium ?? 0} medium, {data.synthetic_by_severity?.low ?? 0} low).</p>
+          )}
         </Panel>
       )}
       {section === 'paths' && (
