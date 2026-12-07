@@ -19,7 +19,7 @@ from backend.app.core.logging import logger
 from backend.app.models.incident import Incident
 from backend.app.models.security_event import SecurityEvent
 from backend.app.services.anomaly_detector import assess_event
-from backend.app.services.gemini_copilot import analyze_events, post_gemini
+from backend.app.services.gemini_copilot import analyze_events, post_gemini, report_for_row
 from backend.app.services.phishguard.classifier import EXPECTED_SHA256, MODEL_PATH
 
 STATUSES = {"new", "investigating", "remediated", "closed"}
@@ -248,23 +248,58 @@ def attack_paths(db: Session, limit: int = 40) -> dict:
     }
 
 
+def _token_evidence(event_type: str, attributes: dict) -> dict:
+    raw = attributes.get("token_contributions")
+    usable = isinstance(raw, list) and any(isinstance(item, dict) and "token" in item and "contribution" in item for item in raw)
+    if usable:
+        return {
+            "status": "stored",
+            "contributions": raw[:8],
+            "detail": "Token contributions were stored with the original email analysis. They were not recomputed.",
+        }
+    if event_type == "email.phishing.analysis":
+        detail = "Original token contributions were not stored for this event. They are unavailable and were not recomputed."
+    else:
+        detail = "No token contributions are stored for this event. They were not computed here."
+    return {"status": "unavailable", "contributions": [], "detail": detail}
+
+
 def explain_event(db: Session, event_id: str) -> dict | None:
     event = db.execute(select(SecurityEvent).where(SecurityEvent.event_id == event_id)).scalar_one_or_none()
     if event is None:
         return None
     attributes = event.attributes if isinstance(event.attributes, dict) else {}
     anomaly = assess_event(db, event_id)
+    correlation = correlate_event(db, event_id)
+    _stored, report = report_for_row(event)
+    if anomaly:
+        evaluated = bool(anomaly.get("evaluated"))
+        report["anomaly_assessment"] = {
+            "status": anomaly.get("status"),
+            "evaluated": evaluated,
+            "model_score": anomaly.get("model_score"),
+            "detail": anomaly.get("detail"),
+            "label": "assessment" if evaluated else "missing",
+        }
+    if correlation:
+        related = correlation.get("related_events") or []
+        incidents = correlation.get("incidents") or []
+        report["related_events"] = {
+            "status": "confirmed" if related or incidents else "missing",
+            "basis": correlation.get("basis"),
+            "events": related,
+            "incidents": incidents,
+        }
+    stored_keys = ("prediction", "phishing_probability", "model_version", "suspicious_urls", "providers", "token_contributions")
     return {
         "event_id": event.event_id,
         "event_type": event.event_type,
         "severity": event.severity,
         "stored_threat_score": event.threat_score,
         "message": event.message,
-        "stored_attributes": {
-            key: attributes.get(key)
-            for key in ("prediction", "phishing_probability", "model_version", "suspicious_urls", "providers")
-            if key in attributes
-        },
+        "stored_attributes": {key: attributes.get(key) for key in stored_keys if key in attributes},
+        "token_evidence": _token_evidence(event.event_type, attributes),
+        "report": report,
         "anomaly": anomaly,
         "note": (
             "Token weights are returned by email analysis and are not recomputed from the stored preview. "

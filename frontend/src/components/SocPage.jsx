@@ -1,12 +1,168 @@
 import React, { useEffect, useState } from 'react';
 import {
   askCopilot, createIncident, explainEvent, fetchAssumptions, fetchIncidents,
-  fetchPaths, fetchRisk, runSimulation, updateIncidentStatus, analyzeEvents, summarizeIncident, fetchCorrelation,
+  fetchPaths, fetchRisk, runSimulation, updateIncidentStatus, analyzeEvents, summarizeIncident,
 } from '../services/api';
 import ObservedGraph from './ObservedGraph';
 
 const card = 'bg-[#111827] border border-slate-800 rounded-xl p-5';
 const input = 'mt-1 w-full rounded-lg bg-[#0a0f1d] border border-slate-700 px-3 py-2 text-sm text-slate-100';
+
+const severityClass = {
+  critical: 'border-rose-700 text-rose-200',
+  high: 'border-rose-800 text-rose-300',
+  medium: 'border-amber-700 text-amber-200',
+  low: 'border-slate-600 text-slate-200',
+};
+
+function storedPercent(value) {
+  const number = Number(value);
+  if (!Number.isFinite(number)) return null;
+  return `${(number * 100).toFixed(2)}%`;
+}
+
+function ThreatReport({ data }) {
+  if (!data?.event_id) return null;
+  const report = data.report || {};
+  const classification = report.threat_classification || {};
+  const probability = data.stored_attributes?.phishing_probability;
+  const percent = storedPercent(probability);
+  const tokens = data.token_evidence?.contributions || [];
+  const maxToken = Math.max(...tokens.map((item) => Math.abs(Number(item.contribution) || 0)), 0);
+  const evidence = report.verified_evidence || [];
+  const missing = report.missing_information || [];
+  const related = report.related_events || {};
+  const anomaly = report.anomaly_assessment || {};
+  return (
+    <div className="space-y-4">
+      <div className="grid md:grid-cols-4 gap-3">
+        <div className={`${card} border ${severityClass[data.severity] || 'border-slate-700 text-slate-200'}`}>
+          <p className="text-[11px] uppercase tracking-wide text-slate-500">Severity</p>
+          <p className="text-xl mt-1 capitalize">{data.severity || 'not stored'}</p>
+        </div>
+        <div className={card}>
+          <p className="text-[11px] uppercase tracking-wide text-slate-500">Stored threat score</p>
+          <p className="text-xl text-cyan-300 mt-1">{data.stored_threat_score ?? 'not stored'}</p>
+        </div>
+        <div className={card}>
+          <p className="text-[11px] uppercase tracking-wide text-slate-500">Phishing probability</p>
+          <p className="text-xl text-slate-100 mt-1">{percent || 'not stored'}</p>
+          {percent && <p className="text-[11px] text-slate-500 mt-1">Stored value {probability}</p>}
+        </div>
+        <div className={card}>
+          <p className="text-[11px] uppercase tracking-wide text-slate-500">Classification</p>
+          <p className="text-sm text-slate-100 mt-2">{classification.event_type || data.event_type}</p>
+          <p className="text-[11px] text-slate-500 mt-1">{classification.prediction ? `Stored prediction ${classification.prediction}` : 'No stored prediction'}</p>
+        </div>
+      </div>
+      <div className={card}>
+        <p className="text-[11px] uppercase tracking-wide text-cyan-300">Executive summary</p>
+        <p className="text-sm text-slate-100 mt-2">{report.executive_summary || data.note}</p>
+        <p className="text-xs text-slate-500 mt-2">{classification.basis}</p>
+      </div>
+      <div className="grid lg:grid-cols-2 gap-3">
+        <div className={card}>
+          <p className="text-[11px] uppercase tracking-wide text-slate-500">Detection reasoning</p>
+          <ul className="mt-2 space-y-2 text-xs text-slate-300">
+            {(report.detection_reasoning || []).map((item) => <li key={item}>{item}</li>)}
+            {(report.detection_reasoning || []).length === 0 && <li>No stored reasoning fields were available.</li>}
+          </ul>
+        </div>
+        <div className={card}>
+          <p className="text-[11px] uppercase tracking-wide text-slate-500">Potential impact</p>
+          <p className="text-xs text-amber-200 mt-2">Missing information</p>
+          <p className="text-sm text-slate-300 mt-1">{report.potential_impact?.detail || 'No impact value is stored.'}</p>
+        </div>
+      </div>
+      <div className={card}>
+        <p className="text-[11px] uppercase tracking-wide text-emerald-300">Confirmed evidence</p>
+        <div className="mt-3 overflow-x-auto">
+          <table className="w-full text-xs">
+            <thead className="text-slate-500">
+              <tr><th className="text-left py-1">Field</th><th className="text-left py-1">Stored value</th><th className="text-left py-1">Status</th></tr>
+            </thead>
+            <tbody>
+              {evidence.map((item, index) => (
+                <tr key={`${item.label}-${index}`} className="border-t border-slate-800 text-slate-300">
+                  <td className="py-1 pr-3 font-mono">{item.label}</td>
+                  <td className="py-1 pr-3">{String(item.value)}</td>
+                  <td className="py-1 text-emerald-300">{item.status}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {evidence.length === 0 && <p className="text-xs text-slate-400">No confirmed fields were returned.</p>}
+        </div>
+      </div>
+      <div className={card}>
+        <p className="text-[11px] uppercase tracking-wide text-slate-500">Token contributions</p>
+        <p className="text-xs text-slate-400 mt-2">{data.token_evidence?.detail || data.note}</p>
+        {data.token_evidence?.status === 'unavailable' && <p className="text-xs text-amber-200 mt-2">Missing information. No chart was drawn.</p>}
+        {tokens.length > 0 && (
+          <ul className="mt-3 space-y-2">
+            {tokens.map((item) => {
+              const width = maxToken ? (Math.abs(Number(item.contribution) || 0) / maxToken) * 100 : 0;
+              const positive = Number(item.contribution) >= 0;
+              return (
+                <li key={item.token} className="text-xs font-mono text-slate-300">
+                  <div className="flex justify-between gap-3"><span>{item.token}</span><span>{item.contribution}</span></div>
+                  <div className="mt-1 h-1.5 bg-slate-800 rounded"><div className={`h-1.5 rounded ${positive ? 'bg-cyan-500' : 'bg-rose-500'}`} style={{ width: `${width}%` }} /></div>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </div>
+      <div className="grid lg:grid-cols-2 gap-3">
+        <div className={card}>
+          <p className="text-[11px] uppercase tracking-wide text-slate-500">Anomaly assessment</p>
+          <p className="text-xs text-amber-200 mt-2">{anomaly.label === 'assessment' ? 'Model assessment, not a confirmed incident' : 'Missing information'}</p>
+          <p className="text-sm text-slate-200 mt-1">Status: {anomaly.status || data.anomaly?.status || 'not computed'}</p>
+          <p className="text-xs text-slate-400 mt-1">Score: {anomaly.model_score ?? data.anomaly?.model_score ?? 'not computed'}</p>
+          <p className="text-xs text-slate-500 mt-2">{anomaly.detail || data.anomaly?.detail}</p>
+        </div>
+        <div className={card}>
+          <p className="text-[11px] uppercase tracking-wide text-slate-500">Related events</p>
+          <p className="text-xs text-slate-500 mt-2">{related.basis}</p>
+          {(related.events || []).length === 0 && (related.incidents || []).length === 0 && <p className="text-xs text-amber-200 mt-2">Missing information. No other stored event shares an address or incident.</p>}
+          <ul className="mt-2 space-y-1 text-xs font-mono text-slate-300">
+            {(related.events || []).map((item) => (
+              <li key={item.event_id}>{item.event_id} · {item.event_type}{item.dataset ? ' · synthetic demo' : ''}</li>
+            ))}
+            {(related.incidents || []).map((item) => (
+              <li key={item.incident_id}>{item.incident_id} · {item.status}</li>
+            ))}
+          </ul>
+        </div>
+      </div>
+      <div className={card}>
+        <p className="text-[11px] uppercase tracking-wide text-cyan-300">Recommended actions</p>
+        <ul className="mt-2 space-y-2">
+          {(report.recommended_actions || []).map((item) => (
+            <li key={item.action} className="text-sm text-slate-200">{item.action}<span className="block text-xs text-slate-500 mt-1">{item.basis}</span></li>
+          ))}
+          {(report.recommended_actions || []).length === 0 && <li className="text-xs text-slate-400">No action was generated from stored fields.</li>}
+        </ul>
+      </div>
+      <div className="grid lg:grid-cols-2 gap-3">
+        <div className={card}>
+          <p className="text-[11px] uppercase tracking-wide text-amber-200">Missing information</p>
+          <ul className="mt-2 space-y-1 text-xs text-slate-300">
+            {missing.map((item) => <li key={`${item.item}-${item.event_id || ''}`}>{item.detail}</li>)}
+            {missing.length === 0 && <li>No missing stored fields were reported.</li>}
+          </ul>
+        </div>
+        <div className={card}>
+          <p className="text-[11px] uppercase tracking-wide text-slate-500">Limitations</p>
+          <ul className="mt-2 space-y-1 text-xs text-slate-400">
+            {(report.limitations || []).map((item) => <li key={item}>{item}</li>)}
+            <li>{data.note}</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  );
+}
 
 function AnalysisCard({ analysis }) {
   if (!analysis) return null;
@@ -211,36 +367,17 @@ export default function SocPage({ section }) {
         </Panel>
       )}
       {section === 'explain' && (
-        <Panel title="Explanation" note="Stored fields plus an on-demand Isolation Forest assessment. Token weights are not recomputed and LIME is not run.">
+        <Panel title="Threat intelligence report" note="Confirmed fields are copied from the stored event. Missing scores, tokens, and impact stay missing. No attack technique is assigned.">
           <form className={card} onSubmit={(event) => {
             event.preventDefault();
-            run(async () => {
-              const explained = await explainEvent(form.eventId || '');
-              const correlation = await fetchCorrelation(form.eventId || '').catch(() => null);
-              return { ...explained, correlation };
-            });
+            run(() => explainEvent(form.eventId || ''));
           }}>
             <input className={input} placeholder="Event ID" value={form.eventId || ''} onChange={(event) => setForm({ ...form, eventId: event.target.value })} />
             <button className="mt-3 px-3 py-2 rounded-lg bg-cyan-600 text-sm text-white" type="submit">Explain stored event</button>
           </form>
+          <ThreatReport data={data} />
           {data?.event_id && (
-            <div className={card}>
-              <p className="text-sm text-white">{data.event_type} · stored threat score {data.stored_threat_score}</p>
-              <p className="text-xs text-slate-400 mt-2">{data.note}</p>
-              <p className="text-xs text-slate-300 mt-2">Anomaly status: {data.anomaly?.status}. Score: {data.anomaly?.model_score ?? 'not computed'}.</p>
-              {data.correlation && (
-                <div className="mt-3">
-                  <p className="text-xs text-slate-500">{data.correlation.basis}</p>
-                  {(data.correlation.related_events || []).length === 0 && <p className="text-xs text-slate-400 mt-2">No other stored event shares an address or incident.</p>}
-                  <ul className="mt-2 space-y-1 text-xs font-mono text-slate-300">
-                    {(data.correlation.related_events || []).map((item) => (
-                      <li key={item.event_id}>{item.event_id} · {item.event_type}{item.dataset ? ' · synthetic demo' : ''}</li>
-                    ))}
-                  </ul>
-                </div>
-              )}
-              <button type="button" className="mt-3 px-3 py-2 rounded-lg border border-cyan-800 text-sm text-cyan-200" onClick={() => askModel(() => analyzeEvents([data.event_id], 'Analyze this stored event'))}>Analyze stored event</button>
-            </div>
+            <button type="button" className="px-3 py-2 rounded-lg border border-cyan-800 text-sm text-cyan-200" onClick={() => askModel(() => analyzeEvents([data.event_id], 'Analyze this stored event'))}>Analyze stored event</button>
           )}
           {analysisLoading && section === 'explain' && <p className="text-sm text-slate-400">Requesting analysis…</p>}
           {analysisError && section === 'explain' && <p className="text-sm text-rose-300">{analysisError}</p>}

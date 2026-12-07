@@ -314,6 +314,19 @@ Results: **178 passed, 3 warnings in 3.40s**. The previous 173 tests still pass.
 
 ---
 
+## 18. Threat intelligence report
+
+`GET /api/v1/operations/explain/{event_id}` adds a report built from stored fields: summary, classification, reasoning, evidence, impact, anomaly assessment, related events, actions, and limitations. Missing scores and token weights stay missing. New recorded email analyses store `token_contributions`. Gemini JSON requests send a response schema, and truncated output keeps `finishReason` in the fallback detail.
+
+```text
+.venv\Scripts\python.exe -m pytest backend/tests -q --tb=line
+npm run build
+```
+
+Results: **182 passed, 3 warnings in 3.82s**. The previous 178 tests still pass. Frontend build succeeded (`dist/assets/index-C4z8G6QX.js`).
+
+---
+
 ## 13. Day 10 — NVD CVE prioritization
 
 `POST /api/v1/vulnerabilities/lookup` accepts one CVE identifier and an asset criticality of `critical`, `high`, `medium`, or `low`. `POST /api/v1/vulnerabilities/prioritize` accepts up to 25 items, de-duplicates identical CVE/criticality pairs, and returns the queue ordered by risk. `NVD_API_KEY` is optional; when set it is sent only in the `apiKey` request header. NVD API 2.0 is queried by `cveId`.
