@@ -108,7 +108,7 @@ flowchart TD
 |:---:|---|:---:|:---:|---|
 | **1** | **Real-Time Security Log Monitoring** | Phase 1 | Planned | Syslog (RFC 5424/3164), CEF parsing, ECS normalization |
 | **2** | **AI Anomaly Detection** | Phase 2 | Planned | Unsupervised Isolation Forest, cyclical features, deviation alarms |
-| **3** | **Live Gmail/Outlook Phishing Protection** | Phase 3 | In progress | PHISHGUARD SVM, `POST /email/analyze`, mail extension. Mailbox webhooks, RFC 822 parsing, and LIME are pending. |
+| **3** | **Live Gmail/Outlook Phishing Protection** | Phase 3 | In progress | PHISHGUARD SVM, `POST /email/analyze`, `.eml` upload, SPF/DKIM/DMARC when original evidence is present. Mailbox webhooks and LIME are not implemented. |
 | **4** | **Malicious URL Intelligence** | Phase 4 | In progress | Passive URL and IP checks, optional VirusTotal and AbuseIPDB lookups. XGBoost is not trained. |
 | **5** | **Cyber Risk Prediction & Monitoring** | Phase 6 | Planned | Asset posture scoring (0-100), breach likelihood modeling |
 | **6** | **Vulnerability Prioritization** | Phase 4 | In progress | NVD CVE lookup, CVSS base score, asset-criticality risk ranking, TTL cache, `#vulnerabilities` dashboard. EPSS is not implemented. |
@@ -180,7 +180,7 @@ Upstream project: [AayushBuchade/PHISHGUARD](https://github.com/AayushBuchade/PH
 PHISHGUARD contains a battle-tested email forensics and phishing detection pipeline trained on **18,650 verified real-world emails**. The upstream repository will remain untouched; ThreatIQ will consume its reusable assets via an adapter architecture:
 
 - **Model Ingestion:** Import `best_model.joblib` (Calibrated Linear SVM) and `tfidf_vectorizer.joblib` with cryptographic SHA-256 integrity verification.
-- **Forensic Parsers:** Port RFC 822/2822 email parser, defensive URL defanger, and brand impersonation detectors.
+- **Forensic Parsers:** Uploaded `.eml` files and pasted headers are parsed for SPF, DKIM, and DMARC. Brand impersonation detectors are not implemented. Defanged URL display is already used in reports.
 - **Headless Refactoring:** Replace Streamlit UI with asynchronous FastAPI endpoints (`/api/v1/email/analyze`, `/api/v1/email/parse-eml`).
 - **Decoupled XAI:** Instantaneous linear token attribution runs in-process (< 2ms); heavy LIME perturbations offloaded to Redis Streams background workers.
 
@@ -250,7 +250,7 @@ docker compose up --build
 
 ## ⚠️ Known Limitations & Future Scope
 
-1. **Phase Boundary:** Phases 3 and 4 are in progress. XGBoost URL classification, EPSS ingestion, mailbox webhooks, RFC 822 parsing, and LIME/PDF reporting are not implemented.
+1. **Phase Boundary:** Phases 3 and 4 are in progress. XGBoost URL classification, EPSS ingestion, mailbox webhooks, and LIME/PDF reporting are not implemented. Authentication reports Pass or Fail only from a DNS check with sufficient original evidence, or from a configured trusted receiver. Other header claims stay unverified. Attachments are not opened.
 2. **Vulnerability Data:** NVD lookups require network access. Without `NVD_API_KEY`, NVD applies stricter rate limits. Missing CVSS scores are reported as `unscored`; the platform does not estimate them. EPSS/KEV signals are not included in the ranking formula.
 3. **In-Memory Test Isolation:** Tests default to SQLite in-memory `StaticPool` for zero-network execution; production Docker deployments utilize PostgreSQL 16 with async connection pools.
 4. **Passive Inspection:** Email, URL, and NVD checks operate strictly in passive mode; no blocking or remediation action is executed.

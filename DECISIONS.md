@@ -17,6 +17,7 @@
 - [ADR-007: Best-Effort Redis Streams Publish After Commit](#adr-007-best-effort-redis-streams-publish-after-commit)
 - [ADR-008: Optional URL and IP Reputation](#adr-008-optional-url-and-ip-reputation)
 - [ADR-009: NVD CVEs Ranked by CVSS and Asset Criticality](#adr-009-nvd-cves-ranked-by-cvss-and-asset-criticality)
+- [ADR-010: Email Authentication Uses Original Evidence](#adr-010-email-authentication-uses-original-evidence)
 
 ---
 
@@ -159,4 +160,22 @@ The vulnerability queue needs an authoritative CVSS value and a transparent orde
 #### Consequences
 - **Positive:** One deterministic, explainable ranking rule. Missing CVSS data is visible instead of fabricated. A cached NVD outage does not stall the queue, and the optional key only affects rate limits.
 - **Negative:** The score is still CVSS-base-only; EPSS, CISA KEV, exploit maturity, and environment exposure are not yet part of the formula. Asset criticality is manually selected until an asset inventory exists. NVD without a key can be rate limited, and the shared cache table has no database-native TTL job.
+
+---
+
+### ADR-010: Email Authentication Uses Original Evidence
+
+#### Context
+A pasted `Authentication-Results` header can claim `spf=pass` for any domain. Using that claim as a pass would fabricate authentication. A full mailbox webhook is not available, but an analyst can upload the original `.eml` or paste the headers they received.
+
+#### Decision
+1. Run SPF only when a Return-Path exists and the connecting IP was supplied by the operator or appears on a Received hop whose `by` host is in `AUTH_TRUSTED_RECEIVERS`. An empty trusted list means Received and Authentication-Results headers are unverified claims.
+2. Run DKIM only on the original signed bytes when a `DKIM-Signature` header is present. A header-only paste stays unverified.
+3. Evaluate DMARC from the published TXT record and align SPF or DKIM with the From domain. Relaxed alignment uses the organizational domain, including a short multi-part suffix list. No published record, or a DNS error, is Unknown. Fail is used only after an independent identifier check did not produce an aligned pass. No message is rejected.
+4. A trusted receiver report can be shown as Pass or Fail and is labeled as not rechecked. It does not override an independent Unknown.
+5. Count attachments and do not decode them for execution. Compute the phishing probability before authentication and leave it unchanged. When no headers are supplied, the simple report stays `not_verified`.
+
+#### Consequences
+- **Positive:** Pass and Fail are tied to evidence the operator can account for. Forged provider headers stay Unverified.
+- **Negative:** Most pasted messages will be Unverified or Unknown until a connecting IP, original body, or trusted receiver is configured. The organizational-domain list is a small suffix set, not the full public suffix list.
 

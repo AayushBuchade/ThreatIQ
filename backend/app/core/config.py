@@ -83,6 +83,9 @@ class Settings(BaseSettings):
     GEMINI_MAX_INPUT_TOKENS: int = 1500
     GEMINI_MAX_OUTPUT_TOKENS: int = 512
     GEMINI_CACHE_TTL_SECONDS: int = 3600
+    # Comma-separated authserv-ids or Received "by" hosts. Empty means
+    # Authentication-Results and Received headers are unverified claims.
+    AUTH_TRUSTED_RECEIVERS: str = ""
 
     model_config = SettingsConfigDict(
         env_file=".env",

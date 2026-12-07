@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { AlertCircle, Mail } from 'lucide-react';
-import { analyzeEmail } from '../services/api';
+import { analyzeEmail, analyzeEml } from '../services/api';
 import SimpleReport from './ReportView';
 
 export default function PhishingAnalysis() {
@@ -8,13 +8,16 @@ export default function PhishingAnalysis() {
   const [sender, setSender] = useState('');
   const [body, setBody] = useState('');
   const [record, setRecord] = useState(false);
+  const [rawHeaders, setRawHeaders] = useState('');
+  const [clientIp, setClientIp] = useState('');
+  const [emlFile, setEmlFile] = useState(null);
   const [result, setResult] = useState(null);
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
 
   const submit = async (event) => {
     event.preventDefault();
-    if (!body.trim()) {
+    if (!emlFile && !body.trim()) {
       setError('Email body is empty.');
       setResult(null);
       return;
@@ -22,12 +25,16 @@ export default function PhishingAnalysis() {
     setBusy(true);
     setError(null);
     try {
-      const data = await analyzeEmail({
-        subject,
-        sender,
-        body,
-        record,
-      });
+      const data = emlFile
+        ? await analyzeEml(emlFile, { record, clientIp })
+        : await analyzeEmail({
+          subject,
+          sender,
+          body,
+          record,
+          raw_headers: rawHeaders,
+          client_ip: clientIp,
+        });
       setResult(data);
     } catch (err) {
       setResult(null);
@@ -88,6 +95,34 @@ export default function PhishingAnalysis() {
         >
           Fill example
         </button>
+        <label className="block text-xs text-slate-400">
+          Original .eml file
+          <input
+            type="file"
+            accept=".eml,message/rfc822"
+            className="mt-1 block text-sm text-slate-300"
+            onChange={(event) => setEmlFile(event.target.files?.[0] || null)}
+          />
+        </label>
+        <label className="block text-xs text-slate-400">
+          Raw headers
+          <textarea
+            value={rawHeaders}
+            onChange={(event) => setRawHeaders(event.target.value)}
+            rows={4}
+            placeholder="Paste original headers, including Authentication-Results, if you have them."
+            className="mt-1 w-full rounded-lg bg-[#0a0f1d] border border-slate-700 px-3 py-2 text-sm text-slate-100"
+          />
+        </label>
+        <label className="block text-xs text-slate-400">
+          Connecting IP for SPF
+          <input
+            value={clientIp}
+            onChange={(event) => setClientIp(event.target.value)}
+            placeholder="Only if you observed it. A header IP is not used."
+            className="mt-1 w-full rounded-lg bg-[#0a0f1d] border border-slate-700 px-3 py-2 text-sm text-slate-100"
+          />
+        </label>
         <label className="flex items-center gap-2 text-xs text-slate-300">
           <input
             type="checkbox"
@@ -159,6 +194,21 @@ export default function PhishingAnalysis() {
                 </p>
               )}
               {result.record_error && <p className="text-sm text-rose-300">{result.record_error}</p>}
+              {result.authentication?.header_claims?.length > 0 && (
+                <div>
+                  <p className="text-sm text-slate-400">Header claims</p>
+                  <ul className="mt-2 space-y-1 text-sm text-slate-300">
+                    {result.authentication.header_claims.map((claim, index) => (
+                      <li key={`${claim.method}-${index}`}>
+                        {claim.method}={claim.result} at {claim.authserv_id || 'unknown host'} · {claim.trusted ? 'trusted receiver' : 'unverified claim'}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+              {result.authentication?.attachments_ignored > 0 && (
+                <p className="text-sm text-slate-400">{result.authentication.attachments_ignored} attachment(s) were not opened.</p>
+              )}
               {result.threat_intelligence && (
                 <div className="border-t border-slate-800 pt-3">
                   <p className="text-sm text-slate-400">Threat intelligence</p>

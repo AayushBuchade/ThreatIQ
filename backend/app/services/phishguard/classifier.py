@@ -251,6 +251,11 @@ def record_analysis(db: Session, subject: str, sender: str, body: str, result: d
             "score_basis": "threat_score is the calibrated phishing probability multiplied by 100.",
         },
     )
+    if isinstance(result.get("authentication"), dict):
+        event_in.attributes["email_authentication"] = {
+            key: result["authentication"].get(key)
+            for key in ("checks", "from", "reply_to", "return_path", "header_claims", "sender_summary", "basis", "attachments_ignored")
+        }
     saved, _latency = EventPipelineService.ingest_event(
         db,
         event_in,

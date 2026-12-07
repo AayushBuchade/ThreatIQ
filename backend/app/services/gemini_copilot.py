@@ -118,6 +118,16 @@ def _record(row: SecurityEvent) -> dict:
         stored["token_contributions"] = tokens
     if attributes.get("dataset") == "synthetic_demo":
         stored["dataset"] = "synthetic_demo"
+    auth = attributes.get("email_authentication")
+    if isinstance(auth, dict) and auth.get("checks"):
+        stored["email_authentication"] = {
+            "checks": auth.get("checks"),
+            "from": auth.get("from"),
+            "reply_to": auth.get("reply_to"),
+            "return_path": auth.get("return_path"),
+            "basis": auth.get("basis"),
+            "sender_summary": auth.get("sender_summary"),
+        }
     return stored
 
 
@@ -145,8 +155,21 @@ def _percent_label(value) -> str | None:
         return None
 
 
-def _authentication() -> list[dict]:
-    detail = "Not verified. The authentication engine is not implemented."
+def _authentication(record: dict | None = None) -> list[dict]:
+    supplied = (record or {}).get("email_authentication")
+    checks = supplied.get("checks") if isinstance(supplied, dict) else None
+    cleaned = []
+    if isinstance(checks, list):
+        for item in checks:
+            if isinstance(item, dict) and item.get("check") in {"SPF", "DKIM", "DMARC"}:
+                cleaned.append({
+                    "check": item["check"],
+                    "result": str(item.get("result") or "unverified"),
+                    "detail": str(item.get("explanation") or item.get("detail") or ""),
+                })
+    if cleaned:
+        return cleaned
+    detail = "Not verified. No original headers were supplied, so this check was not run."
     return [
         {"check": "SPF", "result": "not_verified", "detail": detail},
         {"check": "DKIM", "result": "not_verified", "detail": detail},
@@ -211,8 +234,21 @@ def _simple_record(record: dict) -> dict:
         why.append("This row is a labeled synthetic demo and is not an observed detection.")
     if not why:
         why.append("No classifier label, URL, or token evidence is stored. No new reason was added.")
+    auth_checks = _authentication(record)
+    auth_checked = any(item["result"] != "not_verified" for item in auth_checks)
+    if auth_checked:
+        shown = ", ".join(
+            f"{item['check']} {item['result']}"
+            for item in auth_checks
+            if item["result"] not in {"not_verified", "unverified"}
+        )
+        if shown:
+            why.append(f"Authentication evidence: {shown}. This is not a phishing verdict.")
     sender = (record.get("sender") or "").strip()
-    if sender:
+    supplied_summary = ((record.get("email_authentication") or {}).get("sender_summary") if isinstance(record.get("email_authentication"), dict) else "") or ""
+    if supplied_summary:
+        sender_detail = supplied_summary
+    elif sender:
         sender_detail = f"{sender} is the stored sender. It was not authenticated."
     elif record.get("event_type") == "email.phishing.analysis":
         sender_detail = "No sender address is stored, so authenticity cannot be judged."
@@ -226,7 +262,10 @@ def _simple_record(record: dict) -> dict:
     recommendations = []
     if urls or lure:
         recommendations.append("Do not open links in this message or reply with a password.")
-    recommendations.append("Confirm who sent it through a phone number or site you already trust. Email authentication was not verified.")
+    if auth_checked:
+        recommendations.append("Read the authentication results. They are not a phishing verdict, and a model label is still not confirmation.")
+    else:
+        recommendations.append("Confirm who sent it through a phone number or site you already trust. Email authentication was not verified.")
     if prediction == "phishing":
         recommendations.append("Hold the message for review. Do not treat the model label as proof.")
     elif prediction == "legitimate":
@@ -243,12 +282,16 @@ def _simple_record(record: dict) -> dict:
         "why_flagged": why,
         "sender_address": sender or None,
         "sender_detail": sender_detail,
-        "authentication": _authentication(),
+        "authentication": auth_checks,
         "possible_consequences": possible,
         "confirmed_impact": "Confirmed impact: none. No loss or successful phishing is stored.",
         "recommendations": [{"priority": index + 1, "action": action} for index, action in enumerate(recommendations)],
         "final_verdict": verdict,
-        "uncertainty": "The stored score was not recomputed. SPF, DKIM, and DMARC were not checked. No impact was confirmed.",
+        "uncertainty": (
+            "The stored score was not recomputed. Authentication was checked only where original evidence was sufficient. No impact was confirmed."
+            if auth_checked else
+            "The stored score was not recomputed. SPF, DKIM, and DMARC were not checked. No impact was confirmed."
+        ),
     }
 
 
@@ -260,9 +303,15 @@ def _positive(item: dict) -> bool:
 
 
 def build_simple_report(records: list[dict]) -> dict:
+    note = "SPF, DKIM, and DMARC were not checked because no original headers or .eml file were supplied."
+    for record in records:
+        auth = record.get("email_authentication")
+        if isinstance(auth, dict) and auth.get("basis"):
+            note = str(auth["basis"])
+            break
     return {
         "records": [_simple_record(record) for record in records],
-        "authentication_note": "SPF, DKIM, and DMARC are not verified. The authentication engine is not implemented.",
+        "authentication_note": note,
     }
 
 
@@ -278,7 +327,17 @@ def _finding_statement(record: dict) -> str:
     if record.get("subject"):
         statement += f" The stored subject is {record['subject']}."
     if record.get("sender"):
-        statement += f" The stored sender is {record['sender']}. SPF, DKIM, and DMARC were not checked."
+        auth = record.get("email_authentication") if isinstance(record.get("email_authentication"), dict) else None
+        checks = auth.get("checks") if auth else None
+        if isinstance(checks, list) and checks:
+            shown = ", ".join(
+                f"{item.get('check')} {item.get('result')}"
+                for item in checks
+                if isinstance(item, dict)
+            )
+            statement += f" The stored sender is {record['sender']}. Authentication results: {shown}."
+        else:
+            statement += f" The stored sender is {record['sender']}. SPF, DKIM, and DMARC were not checked."
     if record.get("source_ip"):
         statement += f" Stored source IP {record['source_ip']}."
     if record.get("dataset") == "synthetic_demo":
@@ -552,6 +611,7 @@ def _prompt(question: str, history: list[dict], records: list[dict]) -> str:
         "what might happen next, and what the person should do. "
         "A stored prediction is a model estimate, not confirmation that the message is phishing or safe. "
         "Do not invent SPF, DKIM, DMARC, losses, indicators, or attack names. "
+        "If email_authentication is in the evidence, describe those stored results and do not add others. "
         "Do not fill the summary with event IDs, database field names, or scores. "
         "Each finding still needs event_ids copied from the evidence so citations can be checked. "
         "If you mention a score, copy the stored number exactly. "

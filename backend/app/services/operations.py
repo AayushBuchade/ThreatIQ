@@ -290,7 +290,7 @@ def explain_event(db: Session, event_id: str) -> dict | None:
             "events": related,
             "incidents": incidents,
         }
-    stored_keys = ("prediction", "phishing_probability", "model_version", "suspicious_urls", "providers", "token_contributions")
+    stored_keys = ("prediction", "phishing_probability", "model_version", "suspicious_urls", "providers", "token_contributions", "email_authentication")
     return {
         "event_id": event.event_id,
         "event_type": event.event_type,

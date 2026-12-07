@@ -83,9 +83,9 @@
 
 ### Phase 3: PHISHGUARD & Email Protection (10–14 days) — [IN PROGRESS]
 - **Target:** Module 3 (Live Gmail/Outlook Phishing Protection)
-- **In place:** `POST /api/v1/email/analyze` loads the copied Calibrated Linear SVM and TF-IDF vectorizer after a SHA-256 check. scikit-learn is pinned to 1.7.2. The response returns the class, calibrated phishing probability, model version, TF-IDF linear token weights, and defanged suspicious URLs. Optional recording goes through `EventPipelineService` and skips a second row for the same message. The Email analysis page is at `#email`. `extension/mail` is a Manifest V3 scanner for the open Gmail or Outlook message. It calls this API, warns from the real prediction, and records only when the user reports the message.
+- **In place:** `POST /api/v1/email/analyze` loads the copied Calibrated Linear SVM and TF-IDF vectorizer after a SHA-256 check. scikit-learn is pinned to 1.7.2. The response returns the class, calibrated phishing probability, model version, TF-IDF linear token weights, and defanged suspicious URLs. `POST /api/v1/email/analyze/eml` and a pasted header block run SPF, DKIM, and DMARC. Pass or fail comes from a DNS check with enough original evidence, or from `AUTH_TRUSTED_RECEIVERS`. Other header claims stay unverified. Attachments are counted and not opened. Authentication does not change `phishing_probability`. Optional recording goes through `EventPipelineService` and skips a second row for the same message. The Email analysis page is at `#email`. `extension/mail` is a Manifest V3 scanner for the open Gmail or Outlook message. It calls this API, warns from the real prediction, and records only when the user reports the message.
 - **Still upcoming:**
-  - RFC 822 parser, feature-engineering risk score, and `/api/v1/email/parse-eml`.
+  - Feature-engineering risk score and a separate parse-only endpoint.
   - Gmail and Microsoft Graph mailbox webhooks. The extension reads the open web message only.
   - LIME explanations and PDF reports.
 

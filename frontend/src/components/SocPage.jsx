@@ -99,6 +99,22 @@ function ThreatReport({ data }) {
           {evidence.length === 0 && <p className="text-xs text-slate-400">No confirmed fields were returned.</p>}
         </div>
       </div>
+      {data.stored_attributes?.email_authentication?.checks && (
+        <div className={card}>
+          <p className="text-[11px] uppercase tracking-wide text-slate-500">Authentication evidence</p>
+          <ul className="mt-2 space-y-2 text-xs text-slate-300">
+            {data.stored_attributes.email_authentication.checks.map((item) => (
+              <li key={item.check}>
+                <span className="font-mono text-cyan-300">{item.check} {item.result}</span>
+                <span className="block text-slate-400 mt-1">{item.explanation}</span>
+              </li>
+            ))}
+          </ul>
+          {data.stored_attributes.email_authentication.sender_summary && (
+            <p className="text-xs text-slate-400 mt-2">{data.stored_attributes.email_authentication.sender_summary}</p>
+          )}
+        </div>
+      )}
       <div className={card}>
         <p className="text-[11px] uppercase tracking-wide text-slate-500">Token contributions</p>
         <p className="text-xs text-slate-400 mt-2">{data.token_evidence?.detail || data.note}</p>

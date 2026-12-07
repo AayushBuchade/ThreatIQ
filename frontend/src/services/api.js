@@ -104,6 +104,22 @@ export async function analyzeEmail(payload) {
   return data;
 }
 
+export async function analyzeEml(file, { record = false, clientIp = '' } = {}) {
+  const body = new FormData();
+  body.append('file', file);
+  const query = new URLSearchParams();
+  if (record) query.set('record', 'true');
+  if (clientIp) query.set('client_ip', clientIp);
+  const suffix = query.toString() ? `?${query.toString()}` : '';
+  const response = await apiFetch(`${API_BASE}/email/analyze/eml${suffix}`, { method: 'POST', body });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    const detail = data.detail;
+    throw new Error(typeof detail === 'string' ? detail : `Email analysis failed: ${response.status}`);
+  }
+  return data;
+}
+
 export async function lookupThreatIntel(payload) {
   const response = await apiFetch(`${API_BASE}/threat-intel/lookup`, {
     method: 'POST',

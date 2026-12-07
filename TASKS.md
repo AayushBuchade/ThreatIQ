@@ -59,6 +59,7 @@
 | **T3.3** | Implement `/api/v1/email/analyze` and `/api/v1/email/parse-eml` endpoints | Module 3 | **Upcoming** |
 | **T3.4** | Build Gmail & Microsoft Graph webhook ingestion forwarders | Module 3 | **Upcoming** |
 | **T3.5** | Build React email threat forensic inspector (headers, defanged URLs, XAI tags) | Module 3 | **Upcoming** |
+| **T3.6** | Authenticate SPF, DKIM, and DMARC from an original `.eml` or pasted headers without changing the model score | Module 3 | **Completed** |
 
 ---
 

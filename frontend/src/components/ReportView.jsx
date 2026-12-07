@@ -12,6 +12,22 @@ const toneText = {
   unknown: 'text-slate-200',
 };
 
+const authLabel = {
+  pass: 'Pass',
+  fail: 'Fail',
+  unknown: 'Unknown',
+  unverified: 'Unverified',
+  not_verified: 'Not verified',
+};
+
+const authClass = {
+  pass: 'border-emerald-700 text-emerald-200',
+  fail: 'border-rose-700 text-rose-200',
+  unknown: 'border-amber-700 text-amber-200',
+  unverified: 'border-slate-600 text-slate-300',
+  not_verified: 'border-amber-700 text-amber-200',
+};
+
 function Section({ title, children }) {
   return (
     <section className={card}>
@@ -46,9 +62,12 @@ export default function SimpleReport({ simple }) {
             <p>{item.sender_detail}</p>
             <ul className="mt-4 space-y-2">
               {(item.authentication || []).map((check) => (
-                <li key={check.check} className="flex items-center justify-between gap-3 text-sm">
-                  <span>{check.check}</span>
-                  <span className="rounded-full border border-amber-700 px-2 py-0.5 text-amber-200">Not verified</span>
+                <li key={check.check} className="space-y-1 text-sm">
+                  <div className="flex items-center justify-between gap-3">
+                    <span>{check.check}</span>
+                    <span className={`rounded-full border px-2 py-0.5 ${authClass[check.result] || authClass.not_verified}`}>{authLabel[check.result] || 'Unverified'}</span>
+                  </div>
+                  {check.detail && <p className="text-slate-400">{check.detail}</p>}
                 </li>
               ))}
             </ul>
