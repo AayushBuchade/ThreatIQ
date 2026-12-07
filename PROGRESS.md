@@ -327,6 +327,19 @@ Results: **182 passed, 3 warnings in 3.82s**. The previous 178 tests still pass.
 
 ---
 
+## 19. Simple and technical reports
+
+Explanation and email analysis now lead with a plain-language report: likelihood, what the stored text is about, why it was flagged, sender checks, possible versus confirmed impact, and ordered actions. SPF, DKIM, and DMARC stay `not_verified`. Raw scores, event IDs, token weights, and anomaly details stay in Technical analysis. A model label is not treated as confirmed phishing.
+
+```text
+.venv\Scripts\python.exe -m pytest backend/tests -q --tb=line
+npm run build
+```
+
+Results: **184 passed, 3 warnings in 3.37s**. The previous 182 tests still pass. Frontend build succeeded (`dist/assets/index-BKE7Vc12.js`).
+
+---
+
 ## 13. Day 10 — NVD CVE prioritization
 
 `POST /api/v1/vulnerabilities/lookup` accepts one CVE identifier and an asset criticality of `critical`, `high`, `medium`, or `low`. `POST /api/v1/vulnerabilities/prioritize` accepts up to 25 items, de-duplicates identical CVE/criticality pairs, and returns the queue ordered by risk. `NVD_API_KEY` is optional; when set it is sent only in the `apiKey` request header. NVD API 2.0 is queried by `cveId`.

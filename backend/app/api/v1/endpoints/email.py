@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 from backend.app.core.logging import logger
 from backend.app.db.session import get_db
 from backend.app.schemas.email_analysis import EmailAnalysisRequest, EmailAnalysisResponse
+from backend.app.services.gemini_copilot import build_simple_report, sanitize_text
 from backend.app.services.phishguard.classifier import (
     PhishguardUnavailable,
     analyze_email,
@@ -54,6 +55,19 @@ def analyze_email_endpoint(
             logger.error(f"PHISHGUARD analysis could not be recorded: {exc}")
             record_error = "Analysis was computed but could not be recorded."
 
+    preview = sanitize_text(payload.body.strip().replace("\n", " "), 240)
+    simple = build_simple_report([{
+        "event_type": "email.phishing.analysis",
+        "severity": "high" if result["prediction"] == "phishing" else "low",
+        "stored_threat_score": round(float(result["phishing_probability"]) * 100.0, 2),
+        "message": preview or sanitize_text(payload.subject, 200) or "Email analysis",
+        "subject": sanitize_text(payload.subject, 200),
+        "sender": sanitize_text(payload.sender, 200),
+        "prediction": result["prediction"],
+        "phishing_probability": result["phishing_probability"],
+        "token_contributions": result.get("token_contributions") or [],
+        "suspicious_urls": result.get("suspicious_urls") or [],
+    }])
     return EmailAnalysisResponse(
         prediction=result["prediction"],
         predicted_class=result["predicted_class"],
@@ -70,4 +84,5 @@ def analyze_email_endpoint(
         duplicate=duplicate,
         event_id=event_id,
         record_error=record_error,
+        simple=simple,
     )

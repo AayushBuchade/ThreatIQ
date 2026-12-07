@@ -1,6 +1,6 @@
 """Request and response models for PHISHGUARD email analysis."""
 
-from typing import Optional
+from typing import Any, Optional
 
 from pydantic import BaseModel, Field, field_validator
 
@@ -54,3 +54,4 @@ class EmailAnalysisResponse(BaseModel):
     duplicate: bool
     event_id: Optional[str] = None
     record_error: Optional[str] = None
+    simple: dict[str, Any] = Field(default_factory=dict)

@@ -4,6 +4,7 @@ import {
   fetchPaths, fetchRisk, runSimulation, updateIncidentStatus, analyzeEvents, summarizeIncident,
 } from '../services/api';
 import ObservedGraph from './ObservedGraph';
+import SimpleReport from './ReportView';
 
 const card = 'bg-[#111827] border border-slate-800 rounded-xl p-5';
 const input = 'mt-1 w-full rounded-lg bg-[#0a0f1d] border border-slate-700 px-3 py-2 text-sm text-slate-100';
@@ -35,6 +36,10 @@ function ThreatReport({ data }) {
   const anomaly = report.anomaly_assessment || {};
   return (
     <div className="space-y-4">
+      <SimpleReport simple={report.simple} />
+      <details className={card}>
+        <summary className="cursor-pointer text-base font-semibold text-slate-200">Technical analysis</summary>
+        <div className="mt-4 space-y-4">
       <div className="grid md:grid-cols-4 gap-3">
         <div className={`${card} border ${severityClass[data.severity] || 'border-slate-700 text-slate-200'}`}>
           <p className="text-[11px] uppercase tracking-wide text-slate-500">Severity</p>
@@ -160,6 +165,8 @@ function ThreatReport({ data }) {
           </ul>
         </div>
       </div>
+        </div>
+      </details>
     </div>
   );
 }
@@ -167,24 +174,31 @@ function ThreatReport({ data }) {
 function AnalysisCard({ analysis }) {
   if (!analysis) return null;
   return (
-    <div className={card}>
-      <p className="text-xs uppercase tracking-wide text-slate-500">{analysis.source} · {analysis.cached ? 'cached' : 'not cached'}</p>
-      <p className="text-sm text-slate-100 mt-2">{analysis.summary}</p>
-      <p className="text-xs text-slate-500 mt-2">{analysis.detail}</p>
-      <ul className="mt-3 space-y-2">
-        {(analysis.findings || []).map((finding) => (
-          <li key={`${finding.event_ids.join('-')}-${finding.statement}`} className="text-xs text-slate-300">
-            {finding.statement}
-            <span className="block font-mono text-cyan-300 mt-1">{finding.event_ids.join(', ')}</span>
-          </li>
-        ))}
-      </ul>
-      {(analysis.missing_event_ids || []).length > 0 && (
-        <p className="text-xs text-amber-200 mt-2">Unverified IDs were not sent: {analysis.missing_event_ids.join(', ')}</p>
-      )}
-      {(analysis.rejected_citations || []).length > 0 && (
-        <p className="text-xs text-amber-200 mt-2">Rejected citations: {analysis.rejected_citations.join(', ')}</p>
-      )}
+    <div className="space-y-4">
+      <SimpleReport simple={analysis.report?.simple} />
+      {!analysis.report?.simple && <p className="text-base leading-relaxed text-slate-100">{analysis.summary}</p>}
+      <details className={card}>
+        <summary className="cursor-pointer text-base font-semibold text-slate-200">Technical analysis</summary>
+        <div className="mt-4 space-y-3">
+          <p className="text-xs uppercase tracking-wide text-slate-500">{analysis.source} · {analysis.cached ? 'cached' : 'not cached'}</p>
+          <p className="text-sm text-slate-300">{analysis.summary}</p>
+          <p className="text-xs text-slate-500">{analysis.detail}</p>
+          <ul className="space-y-2">
+            {(analysis.findings || []).map((finding) => (
+              <li key={`${finding.event_ids.join('-')}-${finding.statement}`} className="text-xs text-slate-300">
+                {finding.statement}
+                <span className="block font-mono text-cyan-300 mt-1">{finding.event_ids.join(', ')}</span>
+              </li>
+            ))}
+          </ul>
+          {(analysis.missing_event_ids || []).length > 0 && (
+            <p className="text-xs text-amber-200">Unverified IDs were not sent: {analysis.missing_event_ids.join(', ')}</p>
+          )}
+          {(analysis.rejected_citations || []).length > 0 && (
+            <p className="text-xs text-amber-200">Rejected citations: {analysis.rejected_citations.join(', ')}</p>
+          )}
+        </div>
+      </details>
     </div>
   );
 }
@@ -367,7 +381,7 @@ export default function SocPage({ section }) {
         </Panel>
       )}
       {section === 'explain' && (
-        <Panel title="Threat intelligence report" note="Confirmed fields are copied from the stored event. Missing scores, tokens, and impact stay missing. No attack technique is assigned.">
+        <Panel title="Threat intelligence report" note="The simple report is the default. Technical scores, identifiers, and model limits stay folded until you open them. A model label is not confirmation.">
           <form className={card} onSubmit={(event) => {
             event.preventDefault();
             run(() => explainEvent(form.eventId || ''));
