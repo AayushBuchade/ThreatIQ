@@ -169,13 +169,13 @@ The vulnerability queue needs an authoritative CVSS value and a transparent orde
 A pasted `Authentication-Results` header can claim `spf=pass` for any domain. Using that claim as a pass would fabricate authentication. A full mailbox webhook is not available, but an analyst can upload the original `.eml` or paste the headers they received.
 
 #### Decision
-1. Run SPF only when a Return-Path exists and the connecting IP was supplied by the operator or appears on a Received hop whose `by` host is in `AUTH_TRUSTED_RECEIVERS`. An empty trusted list means Received and Authentication-Results headers are unverified claims.
-2. Run DKIM only on the original signed bytes when a `DKIM-Signature` header is present. A header-only paste stays unverified.
-3. Evaluate DMARC from the published TXT record and align SPF or DKIM with the From domain. Relaxed alignment uses the organizational domain, including a short multi-part suffix list. No published record, or a DNS error, is Unknown. Fail is used only after an independent identifier check did not produce an aligned pass. No message is rejected.
-4. A trusted receiver report can be shown as Pass or Fail and is labeled as not rechecked. It does not override an independent Unknown.
-5. Count attachments and do not decode them for execution. Compute the phishing probability before authentication and leave it unchanged. When no headers are supplied, the simple report stays `not_verified`.
+1. Run SPF only when a Return-Path exists and the operator supplied the connecting IP. That result is conditional. An address in a Received header is not used, even when the `by` host is listed in `AUTH_TRUSTED_RECEIVERS`.
+2. Run DKIM only on the original signed bytes, and verify every `DKIM-Signature`. A header-only paste stays unverified. DMARC can pass when any verified signature aligns.
+3. Evaluate DMARC from the published TXT record. Relaxed alignment compares registrable domains and gives a public suffix no organizational domain. The suffix set is a subset of the public suffix list. DMARC passes only from aligned DKIM on the original bytes. Conditional SPF alignment stays Unknown. Fail is used only after both SPF and DKIM were evaluated and neither aligned. No message is rejected.
+4. Authentication-Results pasted or uploaded with the message stay unverified, including when the authserv-id is configured. A matching name is not verified provenance.
+5. Count attachments and do not decode them for execution. Compute the phishing probability before authentication and leave it unchanged. When no headers are supplied, the simple report stays `not_verified`. Authentication added later is stored on the existing event only when the subject, sender, and header From are the same message. A different message is not updated.
 
 #### Consequences
-- **Positive:** Pass and Fail are tied to evidence the operator can account for. Forged provider headers stay Unverified.
-- **Negative:** Most pasted messages will be Unverified or Unknown until a connecting IP, original body, or trusted receiver is configured. The organizational-domain list is a small suffix set, not the full public suffix list.
+- **Positive:** Pass and Fail are tied to checks ThreatIQ actually ran. A forged receiver name cannot create a pass. Stored authentication is not copied onto a different message.
+- **Negative:** Most pasted messages stay Unverified or Unknown. Operator-supplied SMTP information cannot by itself pass DMARC. The organizational-domain list is a subset of the public suffix list, not the full list.
 

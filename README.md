@@ -250,7 +250,7 @@ docker compose up --build
 
 ## ⚠️ Known Limitations & Future Scope
 
-1. **Phase Boundary:** Phases 3 and 4 are in progress. XGBoost URL classification, EPSS ingestion, mailbox webhooks, and LIME/PDF reporting are not implemented. Authentication reports Pass or Fail only from a DNS check with sufficient original evidence, or from a configured trusted receiver. Other header claims stay unverified. Attachments are not opened.
+1. **Phase Boundary:** Phases 3 and 4 are in progress. XGBoost URL classification, EPSS ingestion, mailbox webhooks, and LIME/PDF reporting are not implemented. Authentication reports Pass or Fail only from a DNS check. A header that names a configured receiver is still unverified. An operator-supplied connecting IP is conditional evidence. Attachments are not opened.
 2. **Vulnerability Data:** NVD lookups require network access. Without `NVD_API_KEY`, NVD applies stricter rate limits. Missing CVSS scores are reported as `unscored`; the platform does not estimate them. EPSS/KEV signals are not included in the ranking formula.
 3. **In-Memory Test Isolation:** Tests default to SQLite in-memory `StaticPool` for zero-network execution; production Docker deployments utilize PostgreSQL 16 with async connection pools.
 4. **Passive Inspection:** Email, URL, and NVD checks operate strictly in passive mode; no blocking or remediation action is executed.

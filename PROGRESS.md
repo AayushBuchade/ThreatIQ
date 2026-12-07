@@ -353,6 +353,18 @@ Results: **193 passed, 3 warnings in 2.84s**. The previous 184 tests still pass.
 
 ---
 
+## 21. Authentication provenance
+
+Pasted or uploaded `Authentication-Results` and `Received` headers stay unverified even when they name `AUTH_TRUSTED_RECEIVERS`. SPF from an operator-supplied connecting IP is conditional and cannot by itself pass DMARC. Every DKIM signature is verified. DMARC is not failed while SPF or DKIM evidence is incomplete. A later authentication result is stored on an existing email only when the subject, sender, and header From identify that same message. The phishing probability is unchanged.
+
+```text
+.venv\Scripts\python.exe -m pytest backend/tests -q --tb=line
+```
+
+Results: **195 passed, 3 warnings in 3.38s**. The previous 193 tests still pass.
+
+---
+
 ## 13. Day 10 — NVD CVE prioritization
 
 `POST /api/v1/vulnerabilities/lookup` accepts one CVE identifier and an asset criticality of `critical`, `high`, `medium`, or `low`. `POST /api/v1/vulnerabilities/prioritize` accepts up to 25 items, de-duplicates identical CVE/criticality pairs, and returns the queue ordered by risk. `NVD_API_KEY` is optional; when set it is sent only in the `apiKey` request header. NVD API 2.0 is queried by `cveId`.

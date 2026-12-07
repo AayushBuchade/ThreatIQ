@@ -1,12 +1,12 @@
 """SPF, DKIM, and DMARC checks from original messages.
 
-Header Authentication-Results are claims. They count only when the
-authserv-id is configured as a trusted receiver. Independent SPF needs a
-connecting IP from the operator or from a trusted Received hop, plus a
-Return-Path. Independent DKIM needs the original signed bytes. DMARC
-alignment uses only those independent results, or a trusted receiver report
-when DNS evidence is not available. Nothing here is invented, and attachment
-bytes are never executed.
+Authentication-Results and Received headers are claims, including when they
+name a configured receiver. A matching name is not verified provenance.
+Operator-supplied SMTP information can be checked, and that result stays
+conditional. DKIM runs on the original signed bytes and can use every
+signature. DMARC passes only from an aligned independent identifier. It is
+not failed while SPF or DKIM evidence is incomplete. Nothing here is
+invented, and attachment bytes are never executed.
 """
 
 from __future__ import annotations
@@ -18,10 +18,16 @@ from typing import Callable
 
 from backend.app.core.config import settings
 
-_MULTI_SUFFIXES = {
+# Multi-label public suffixes. This is a subset of the public suffix list, used
+# so relaxed alignment compares registrable domains rather than the suffix itself.
+_PUBLIC_SUFFIXES = {
     "co.uk", "org.uk", "ac.uk", "gov.uk",
     "com.au", "net.au", "org.au",
     "co.nz", "co.jp", "co.in", "com.br", "com.mx", "co.za",
+    "github.io", "blogspot.com", "appspot.com", "cloudfront.net",
+    "azurewebsites.net", "herokuapp.com", "pages.dev", "netlify.app",
+    "vercel.app", "workers.dev", "web.app", "firebaseapp.com",
+    "s3.amazonaws.com", "blob.core.windows.net",
 }
 _METHOD = re.compile(r"(?i)^(spf|dkim|dmarc)\s*=\s*([a-z]+)\b(.*)$")
 _RECEIVED_IP = re.compile(r"\[(\d{1,3}(?:\.\d{1,3}){3})\]")
@@ -34,24 +40,41 @@ def trusted_receivers() -> set[str]:
     return {item.strip().lower() for item in (settings.AUTH_TRUSTED_RECEIVERS or "").split(",") if item.strip()}
 
 
+def _normalize_domain(domain: str) -> str:
+    text = (domain or "").strip().lower().rstrip(".")
+    if not text:
+        return ""
+    try:
+        return text.encode("idna").decode("ascii")
+    except UnicodeError:
+        return text
+
+
 def organizational_domain(domain: str) -> str:
-    """Relaxed DMARC organizational domain. A short public-suffix list avoids treating co.uk as the org."""
-    labels = [part for part in (domain or "").lower().rstrip(".").split(".") if part]
-    if len(labels) >= 3 and ".".join(labels[-2:]) in _MULTI_SUFFIXES:
-        return ".".join(labels[-3:])
-    if len(labels) >= 2:
-        return ".".join(labels[-2:])
-    return ".".join(labels)
+    """Registrable domain under relaxed DMARC. A public suffix itself has none."""
+    labels = [part for part in _normalize_domain(domain).split(".") if part]
+    if not labels:
+        return ""
+    suffix_len = 1
+    for size in (3, 2):
+        if len(labels) >= size and ".".join(labels[-size:]) in _PUBLIC_SUFFIXES:
+            suffix_len = size
+            break
+    if len(labels) <= suffix_len:
+        return ""
+    return ".".join(labels[-(suffix_len + 1):])
 
 
 def domains_align(from_domain: str, identifier: str, mode: str = "r") -> bool:
-    left = (from_domain or "").lower().rstrip(".")
-    right = (identifier or "").lower().rstrip(".")
+    left = _normalize_domain(from_domain)
+    right = _normalize_domain(identifier)
     if not left or not right:
         return False
     if (mode or "r").lower().startswith("s"):
         return left == right
-    return organizational_domain(left) == organizational_domain(right)
+    left_org = organizational_domain(left)
+    right_org = organizational_domain(right)
+    return bool(left_org) and left_org == right_org
 
 
 def _domain_of(address: str) -> str:
@@ -219,7 +242,8 @@ def _check(name: str, result: str, explanation: str, source: str, claim: dict | 
     }
 
 
-def _claim_for(parsed: dict, method: str, trusted: set[str]) -> dict | None:
+def _claim_for(parsed: dict, method: str, allowlisted: set[str]) -> dict | None:
+    """A receiver name in the message is never verified provenance."""
     found = None
     for claim in parsed.get("claims") or []:
         authserv = (claim.get("authserv_id") or "").lower()
@@ -229,22 +253,16 @@ def _claim_for(parsed: dict, method: str, trusted: set[str]) -> dict | None:
             found = {
                 "result": item.get("result"),
                 "authserv_id": claim.get("authserv_id"),
-                "trusted": bool(authserv and authserv in trusted),
+                "trusted": False,
+                "allowlisted": bool(authserv and authserv in allowlisted),
                 "detail": item.get("detail") or "",
             }
-            if found["trusted"]:
-                return found
     return found
 
 
-def _connecting_ip(parsed: dict, client_ip: str | None, trusted: set[str]) -> tuple[str | None, str]:
-    if client_ip:
-        return client_ip, "operator"
-    for hop in parsed.get("received") or []:
-        host = (hop.get("by") or "").lower()
-        if hop.get("ip") and host in trusted:
-            return hop["ip"], f"received-by {hop.get('by')}"
-    return None, ""
+def _connecting_ip(client_ip: str | None) -> str | None:
+    """Only an operator-supplied address is usable, and it stays conditional."""
+    return client_ip or None
 
 
 def _dns_txt(name: str) -> list[str]:
@@ -270,17 +288,25 @@ def _spf_check(ip: str, sender: str, helo: str) -> tuple[str, str]:
     return str(result), str(explanation)
 
 
-def _dkim_verify(raw: bytes) -> tuple[bool | None, str | None, str | None]:
+def _dkim_verify(raw: bytes) -> list[tuple[bool | None, str | None, str | None]]:
+    """Verify every DKIM-Signature. One failure does not skip the others."""
     import dkim
-    verifier = dkim.DKIM(raw)
-    try:
-        ok = bool(verifier.verify())
-    except Exception as exc:
-        return None, None, exc.__class__.__name__
-    domain = getattr(verifier, "domain", None)
-    if isinstance(domain, bytes):
-        domain = domain.decode("utf-8", "replace")
-    return ok, (domain or None), None
+    headers = message_from_bytes(raw or b"").get_all("DKIM-Signature", []) or []
+    results = []
+    for idx, header in enumerate(headers):
+        match = re.search(r"(?i)\bd\s*=\s*([A-Za-z0-9.\-]+)", _unfold(str(header)))
+        hinted = match.group(1).lower().rstrip(".") if match else None
+        verifier = dkim.DKIM(raw)
+        try:
+            ok = bool(verifier.verify(idx=idx))
+        except Exception as exc:
+            results.append((None, hinted, exc.__class__.__name__))
+            continue
+        domain = getattr(verifier, "domain", None)
+        if isinstance(domain, bytes):
+            domain = domain.decode("utf-8", "replace")
+        results.append((ok, _normalize_domain(domain or hinted or ""), None))
+    return results
 
 
 def _dmarc_tags(records: list[str]) -> dict | None:
@@ -345,9 +371,9 @@ def authenticate(
         "attachments_ignored": parsed["attachments_ignored"],
         "sender_summary": sender_summary,
         "basis": (
-            "Pass or fail is reported only from a DNS check with sufficient original evidence, "
-            "or from Authentication-Results added by a configured trusted receiver. "
-            "Other header claims stay unverified."
+            "Pass or fail comes from a DNS check. DKIM uses the original signed bytes. "
+            "An operator-supplied connecting IP is conditional SMTP evidence, not a verified session. "
+            "Authentication-Results and Received headers stay unverified claims even when they name a configured receiver."
         ),
         "subject": parsed["subject"],
         "body": parsed["body"],
@@ -363,86 +389,124 @@ def _public_claims(parsed: dict, trusted: set[str]) -> list[dict]:
                 "method": item.get("method"),
                 "result": item.get("result"),
                 "authserv_id": authserv,
-                "trusted": bool(authserv and authserv.lower() in trusted),
+                "trusted": False,
+                "allowlisted": bool(authserv and authserv.lower() in trusted),
             })
             if len(public) >= 8:
                 return public
     return public
 
 
-def _spf_result(parsed, client_ip, trusted, spf_check) -> dict:
-    claim = _claim_for(parsed, "spf", trusted)
-    ip, ip_source = _connecting_ip(parsed, client_ip, trusted)
+def _spf_result(parsed, client_ip, allowlisted, spf_check) -> dict:
+    claim = _claim_for(parsed, "spf", allowlisted)
+    ip = _connecting_ip(client_ip)
     envelope = parsed["return_path"]["address"]
     if ip and envelope:
         try:
             result, explanation = spf_check(ip, envelope, parsed["return_path"]["domain"] or "unknown")
         except Exception:
-            return _check(
+            item = _check(
                 "SPF",
                 "unknown",
                 f"SPF DNS evaluation did not complete for {envelope} at {ip}. No pass or fail was assigned.",
-                "independent",
+                "conditional",
                 claim,
             )
+            item["provenance"] = "conditional"
+            return item
         mapped = _map_spf(str(result))
         word = str(result)
         if mapped == "unknown":
-            text = f"SPF returned {word} for {envelope} at {ip}. That is not a pass or a fail."
+            text = (
+                f"SPF returned {word} for {envelope} at {ip}. That is not a pass or a fail. "
+                "The connecting IP was supplied by the operator and is not a verified SMTP session."
+            )
         else:
-            text = f"SPF {word} for {envelope} at {ip} ({ip_source}). {explanation}".strip()
-        item = _check("SPF", mapped, text, "independent", claim)
+            text = (
+                f"SPF {word} for {envelope} at {ip}. The connecting IP and Return-Path were supplied "
+                f"with the request, not observed as a verified SMTP session. {explanation}"
+            ).strip()
+        item = _check("SPF", mapped, text, "conditional", claim)
         item["domain"] = parsed["return_path"]["domain"]
-        item["aligned_pass"] = mapped == "pass"
+        item["provenance"] = "conditional"
         return item
-    if claim and claim.get("trusted") and claim.get("result") in {"pass", "fail"}:
-        return _check(
-            "SPF",
-            claim["result"],
-            f"{claim.get('authserv_id')} reported spf={claim['result']}. This was not rechecked by DNS.",
-            "trusted_report",
-            claim,
-        )
-    if claim and not claim.get("trusted"):
+    if claim:
+        named = claim.get("authserv_id") or "an unknown host"
+        listed = " The name is configured, but a matching name is not verified provenance." if claim.get("allowlisted") else ""
         return _check(
             "SPF",
             "unverified",
-            f"A header claims spf={claim.get('result')} at {claim.get('authserv_id') or 'an unknown host'}. "
-            "That receiver is not trusted, and no connecting IP was available for a DNS check.",
+            f"A header claims spf={claim.get('result')} at {named}.{listed} "
+            "The header was supplied with the message, so it was not accepted.",
             "none",
             claim,
         )
     return _check(
         "SPF",
         "unverified",
-        "SPF was not evaluated. A Return-Path and a connecting IP from the operator or a trusted Received hop are required.",
+        "SPF was not evaluated. It needs a Return-Path and an operator-supplied connecting IP. "
+        "An address in a Received header is not used.",
         "none",
         claim,
     )
 
 
-def _dkim_result(parsed, dkim_verify, trusted: set[str]) -> dict:
-    claim = _claim_for(parsed, "dkim", trusted)
+def _dkim_rows(produced) -> list[tuple]:
+    if isinstance(produced, list):
+        return produced
+    return [produced]
+
+
+def _dkim_result(parsed, dkim_verify, allowlisted: set[str]) -> dict:
+    claim = _claim_for(parsed, "dkim", allowlisted)
     raw = parsed.get("raw")
     if raw and parsed.get("has_dkim_signature"):
-        ok, domain, error = dkim_verify(raw)
-        if error or ok is None:
-            return _check(
+        signatures = []
+        for ok, domain, error in _dkim_rows(dkim_verify(raw)):
+            signed = _normalize_domain(domain or "") or None
+            if error or ok is None:
+                signatures.append({"domain": signed, "result": "unknown"})
+            elif ok:
+                signatures.append({"domain": signed, "result": "pass"})
+            else:
+                signatures.append({"domain": signed, "result": "fail"})
+        if not signatures:
+            item = _check("DKIM", "unknown", "DKIM verification did not complete. No pass or fail was assigned.", "independent", claim)
+            item["provenance"] = "cryptographic"
+            return item
+        passing = [item["domain"] for item in signatures if item["result"] == "pass" and item.get("domain")]
+        described = ", ".join(
+            f"{item.get('domain') or 'an unsigned domain'} {item['result']}" for item in signatures
+        )
+        if passing:
+            item = _check(
                 "DKIM",
-                "unknown",
-                "DKIM verification did not complete. No pass or fail was assigned.",
+                "pass",
+                f"The original message verified DKIM for {', '.join(passing)}. Signatures: {described}.",
                 "independent",
                 claim,
             )
-        if ok:
-            signed = domain or (parsed.get("dkim_domains") or [None])[0]
-            item = _check("DKIM", "pass", f"The original message verified a DKIM signature for {signed or 'the signed domain'}.", "independent", claim)
-            item["domain"] = signed
-            item["aligned_pass"] = True
-            return item
-        item = _check("DKIM", "fail", "The original message has a DKIM signature that did not verify.", "independent", claim)
-        item["domain"] = (parsed.get("dkim_domains") or [None])[0]
-        item["aligned_pass"] = False
+            item["domain"] = passing[0]
+        elif any(item["result"] == "unknown" for item in signatures):
+            item = _check(
+                "DKIM",
+                "unknown",
+                f"At least one DKIM signature did not complete. No pass or fail was assigned. Signatures: {described}.",
+                "independent",
+                claim,
+            )
+            item["domain"] = next((item["domain"] for item in signatures if item.get("domain")), None)
+        else:
+            item = _check(
+                "DKIM",
+                "fail",
+                f"None of the DKIM signatures on the original message verified. Signatures: {described}.",
+                "independent",
+                claim,
+            )
+            item["domain"] = next((item["domain"] for item in signatures if item.get("domain")), None)
+        item["signatures"] = signatures
+        item["provenance"] = "cryptographic"
         return item
     if parsed.get("has_dkim_signature"):
         return _check(
@@ -452,27 +516,41 @@ def _dkim_result(parsed, dkim_verify, trusted: set[str]) -> dict:
             "none",
             claim,
         )
-    if claim and claim.get("trusted") and claim.get("result") in {"pass", "fail"}:
-        return _check(
-            "DKIM",
-            claim["result"],
-            f"{claim.get('authserv_id')} reported dkim={claim['result']}. The signature was not rechecked here.",
-            "trusted_report",
-            claim,
-        )
-    if claim and not claim.get("trusted"):
+    if claim:
+        named = claim.get("authserv_id") or "an unknown host"
+        listed = " The name is configured, but a matching name is not verified provenance." if claim.get("allowlisted") else ""
         return _check(
             "DKIM",
             "unverified",
-            f"A header claims dkim={claim.get('result')} at {claim.get('authserv_id') or 'an unknown host'}. That receiver is not trusted.",
+            f"A header claims dkim={claim.get('result')} at {named}.{listed} The header was supplied with the message, so it was not accepted.",
             "none",
             claim,
         )
-    return _check("DKIM", "unverified", "No DKIM signature or trusted DKIM report was available.", "none", claim)
+    return _check("DKIM", "unverified", "No DKIM signature was available to verify.", "none", claim)
 
 
-def _dmarc_result(parsed, spf, dkim, trusted, dns_txt) -> dict:
-    claim = _claim_for(parsed, "dmarc", trusted)
+def _passing_domains(check: dict) -> list[str]:
+    domains = []
+    for item in check.get("signatures") or []:
+        if item.get("result") == "pass" and item.get("domain"):
+            domains.append(item["domain"])
+    if not domains and check.get("result") == "pass" and check.get("domain"):
+        domains.append(check["domain"])
+    return domains
+
+
+def _evaluated(check: dict) -> str:
+    if check.get("source") not in {"independent", "conditional"}:
+        return "absent"
+    if check.get("result") == "unknown":
+        return "unknown"
+    if check.get("result") in {"pass", "fail"}:
+        return "done"
+    return "absent"
+
+
+def _dmarc_result(parsed, spf, dkim, allowlisted, dns_txt) -> dict:
+    claim = _claim_for(parsed, "dmarc", allowlisted)
     from_domain = parsed["from"]["domain"]
     if not from_domain:
         return _check("DMARC", "unverified", "No From domain was available, so DMARC was not evaluated.", "none", claim)
@@ -491,56 +569,68 @@ def _dmarc_result(parsed, spf, dkim, trusted, dns_txt) -> dict:
         )
     tags = _dmarc_tags(records)
     if tags is None:
-        if claim and claim.get("trusted") and claim.get("result") in {"pass", "fail"}:
-            return _check(
-                "DMARC",
-                claim["result"],
-                f"No DMARC record was retrieved. {claim.get('authserv_id')} reported dmarc={claim['result']}.",
-                "trusted_report",
-                claim,
-            )
         return _check("DMARC", "unknown", f"No DMARC policy was published for {from_domain}.", "independent", claim)
     aspf = tags.get("aspf", "r")
     adkim = tags.get("adkim", "r")
     policy = tags.get("p", "none")
-    spf_pass = spf.get("result") == "pass" and spf.get("source") == "independent" and domains_align(from_domain, spf.get("domain") or "", aspf)
-    dkim_domain = dkim.get("domain") or ""
-    dkim_pass = dkim.get("result") == "pass" and dkim.get("source") == "independent" and domains_align(from_domain, dkim_domain, adkim)
-    if spf_pass or dkim_pass:
-        aligned = "SPF" if spf_pass else "DKIM"
-        mode = aspf if aligned == "SPF" else adkim
+    dkim_aligned = dkim.get("source") == "independent" and any(
+        domains_align(from_domain, domain, adkim) for domain in _passing_domains(dkim)
+    )
+    spf_aligned = spf.get("source") == "conditional" and spf.get("result") == "pass" and domains_align(
+        from_domain, spf.get("domain") or "", aspf
+    )
+    if dkim_aligned:
+        mode = "strict" if adkim.lower().startswith("s") else "relaxed"
         return _check(
             "DMARC",
             "pass",
-            f"DMARC passed for {from_domain} because {aligned} aligned ({'strict' if mode.lower().startswith('s') else 'relaxed'}). Policy is p={policy}. No message was rejected.",
+            f"DMARC passed for {from_domain} because DKIM aligned ({mode}). Policy is p={policy}. No message was rejected.",
             "independent",
             claim,
         )
-    independent = [item for item in (spf, dkim) if item.get("source") == "independent"]
-    if not independent:
-        if claim and claim.get("trusted") and claim.get("result") in {"pass", "fail"}:
-            return _check(
-                "DMARC",
-                claim["result"],
-                f"{claim.get('authserv_id')} reported dmarc={claim['result']}. Independent SPF and DKIM were not available to recheck alignment.",
-                "trusted_report",
-                claim,
-            )
-        if claim and not claim.get("trusted"):
+    if spf_aligned:
+        return _check(
+            "DMARC",
+            "unknown",
+            f"SPF aligned for {from_domain} using operator-supplied SMTP information. "
+            "That evidence is conditional, so DMARC was not passed or failed. No message was rejected.",
+            "conditional",
+            claim,
+        )
+    spf_state = _evaluated(spf)
+    dkim_state = _evaluated(dkim)
+    if spf_state == "absent" and dkim_state == "absent":
+        if claim:
+            named = claim.get("authserv_id") or "an unknown host"
+            listed = " The name is configured, but a matching name is not verified provenance." if claim.get("allowlisted") else ""
             return _check(
                 "DMARC",
                 "unverified",
-                f"A header claims dmarc={claim.get('result')} at {claim.get('authserv_id') or 'an unknown host'}. That receiver is not trusted, and SPF and DKIM were not independently checked.",
+                f"A header claims dmarc={claim.get('result')} at {named}.{listed} "
+                "SPF and DKIM were not independently checked, so the claim was not accepted.",
                 "none",
                 claim,
             )
-        return _check("DMARC", "unverified", f"DMARC was not evaluated for {from_domain} because SPF and DKIM were not independently checked.", "none", claim)
-    if any(item.get("result") == "unknown" for item in independent) and not any(item.get("result") in {"pass", "fail"} for item in independent):
-        return _check("DMARC", "unknown", f"An identifier check for {from_domain} did not complete, so DMARC was not passed or failed.", "independent", claim)
+        return _check(
+            "DMARC",
+            "unverified",
+            f"DMARC was not evaluated for {from_domain} because SPF and DKIM were not checked.",
+            "none",
+            claim,
+        )
+    if "unknown" in {spf_state, dkim_state} or "absent" in {spf_state, dkim_state}:
+        return _check(
+            "DMARC",
+            "unknown",
+            f"SPF or DKIM evidence for {from_domain} is incomplete, so DMARC was not passed or failed. No message was rejected.",
+            "independent",
+            claim,
+        )
     return _check(
         "DMARC",
         "fail",
-        f"DMARC did not pass for {from_domain}. Neither SPF nor DKIM produced an aligned pass. Policy is p={policy}. No message was rejected.",
+        f"DMARC did not pass for {from_domain}. SPF and DKIM were both evaluated and neither produced an aligned independent pass. "
+        f"Policy is p={policy}. No message was rejected.",
         "independent",
         claim,
     )
