@@ -247,6 +247,7 @@ def record_analysis(db: Session, subject: str, sender: str, body: str, result: d
             "subject": subject.strip(),
             "sender": sender.strip(),
             "suspicious_urls": result.get("suspicious_urls") or [],
+            "token_contributions": result.get("token_contributions") or [],
             "score_basis": "threat_score is the calibrated phishing probability multiplied by 100.",
         },
     )

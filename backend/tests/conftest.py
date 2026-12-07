@@ -10,9 +10,11 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker, Session
 from sqlalchemy.pool import StaticPool
 
-# Ensure test environment
+# Ensure test environment. Keep the default output budget so a local .env
+# cannot change the request the Gemini tests assert.
 os.environ["ENVIRONMENT"] = "testing"
 os.environ["DEBUG"] = "false"
+os.environ["GEMINI_MAX_OUTPUT_TOKENS"] = "512"
 
 from backend.app.main import app
 from backend.app.db.base import Base

@@ -80,7 +80,11 @@ export default function Overview() {
           </div>
           <p className="text-xs text-slate-500">{data.risk.basis}</p>
           {data.risk.synthetic_events > 0 && (
-            <p className="text-xs text-amber-200">Includes {data.risk.synthetic_events} labeled synthetic demo row(s). They are not observed detections.</p>
+            <p className="text-xs text-amber-200">
+              Demo metrics, excluded from the index and distribution: {data.risk.synthetic_events} synthetic row(s)
+              {data.risk.synthetic_by_severity ? ` (${data.risk.synthetic_by_severity.critical || 0} critical, ${data.risk.synthetic_by_severity.high || 0} high, ${data.risk.synthetic_by_severity.medium || 0} medium, ${data.risk.synthetic_by_severity.low || 0} low)` : ''}.
+              They are not observed detections.
+            </p>
           )}
           <div className="grid lg:grid-cols-5 gap-4">
             <section className={`${card} lg:col-span-3`}>

@@ -65,7 +65,15 @@ export default function LiveMonitoring() {
   }, [assessments]);
 
   useEffect(() => {
-    sessionStorage.removeItem('threatiq-source-ip');
+    const applySourceIp = () => {
+      const source = sessionStorage.getItem('threatiq-source-ip');
+      if (!source) return;
+      setSourceIp(source);
+      sessionStorage.removeItem('threatiq-source-ip');
+    };
+    applySourceIp();
+    window.addEventListener('hashchange', applySourceIp);
+    return () => window.removeEventListener('hashchange', applySourceIp);
   }, []);
 
   useEffect(() => {

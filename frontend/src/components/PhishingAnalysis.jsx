@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { AlertCircle, Mail } from 'lucide-react';
 import { analyzeEmail } from '../services/api';
+import SimpleReport from './ReportView';
 
 export default function PhishingAnalysis() {
   const [subject, setSubject] = useState('');
@@ -42,8 +43,8 @@ export default function PhishingAnalysis() {
     <section className="space-y-6">
       <div>
         <h1 className="text-2xl font-bold tracking-tight text-white">Email analysis</h1>
-        <p className="text-sm text-slate-400 mt-1">
-          Local PHISHGUARD classifier. The number shown is the calibrated phishing probability, not a separate confidence score. The mail extension at extension/mail uses this same API.
+        <p className="text-base text-slate-400 mt-1 leading-relaxed">
+          Local classifier. The simple report is a model estimate, not confirmation. The mail extension uses this same API.
         </p>
       </div>
 
@@ -114,55 +115,61 @@ export default function PhishingAnalysis() {
       )}
 
       {result && (
-        <div className="bg-[#111827] border border-slate-800 rounded-xl p-5 space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <p className="text-[11px] uppercase tracking-wide text-slate-500">Model prediction</p>
-              <p className={`text-xl font-semibold mt-1 ${phishing ? 'text-rose-300' : 'text-emerald-300'}`}>
-                {result.prediction}
+        <div className="space-y-4">
+          <SimpleReport simple={result.simple} />
+          <details className="bg-[#111827] border border-slate-800 rounded-xl p-5">
+            <summary className="cursor-pointer text-base font-semibold text-slate-200">Technical analysis</summary>
+            <div className="mt-4 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <p className="text-sm text-slate-400">Stored classifier label</p>
+                  <p className={`text-xl font-semibold mt-1 ${phishing ? 'text-rose-300' : 'text-emerald-300'}`}>
+                    {result.prediction}
+                  </p>
+                </div>
+                <div className="text-right">
+                  <p className="text-sm text-slate-400">Raw phishing probability</p>
+                  <p className="text-xl font-mono text-slate-100 mt-1">{result.phishing_probability}</p>
+                </div>
+              </div>
+              <p className="text-sm text-slate-400">
+                Model {result.model_version} · {result.model_name} · scikit-learn {result.sklearn_version}
               </p>
+              <p className="text-sm text-slate-500">{result.attribution_note}</p>
+              {result.token_contributions?.length > 0 && (
+                <div>
+                  <p className="text-sm text-slate-400 mb-2">Linear token weights</p>
+                  <ul className="space-y-1">
+                    {result.token_contributions.map((item) => (
+                      <li key={item.token} className="flex items-center justify-between text-sm font-mono text-slate-300">
+                        <span>{item.token}</span>
+                        <span className={item.contribution > 0 ? 'text-rose-300' : 'text-emerald-300'}>
+                          {item.contribution}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+              {result.event_id && (
+                <p className="text-sm text-slate-400">
+                  {result.duplicate
+                    ? `Already recorded as ${result.event_id}. No second event was created.`
+                    : `Recorded as ${result.event_id}.`}
+                </p>
+              )}
+              {result.record_error && <p className="text-sm text-rose-300">{result.record_error}</p>}
+              {result.threat_intelligence && (
+                <div className="border-t border-slate-800 pt-3">
+                  <p className="text-sm text-slate-400">Threat intelligence</p>
+                  <p className="text-sm text-slate-400 mt-1">{result.threat_intelligence.detail}</p>
+                  <p className="text-sm text-slate-500 mt-1">
+                    {result.threat_intelligence.indicators?.length || 0} extracted indicator(s). The phishing probability was not changed.
+                  </p>
+                </div>
+              )}
             </div>
-            <div className="text-right">
-              <p className="text-[11px] uppercase tracking-wide text-slate-500">Phishing probability</p>
-              <p className="text-xl font-mono text-slate-100 mt-1">{result.phishing_probability}</p>
-            </div>
-          </div>
-          <p className="text-xs text-slate-400">
-            Model {result.model_version} · {result.model_name} · scikit-learn {result.sklearn_version}
-          </p>
-          <p className="text-xs text-slate-500">{result.attribution_note}</p>
-          {result.token_contributions?.length > 0 && (
-            <div>
-              <p className="text-[11px] uppercase tracking-wide text-slate-500 mb-2">Largest linear token contributions</p>
-              <ul className="space-y-1">
-                {result.token_contributions.map((item) => (
-                  <li key={item.token} className="flex items-center justify-between text-xs font-mono text-slate-300">
-                    <span>{item.token}</span>
-                    <span className={item.contribution > 0 ? 'text-rose-300' : 'text-emerald-300'}>
-                      {item.contribution}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
-          {result.event_id && (
-            <p className="text-xs text-slate-400">
-              {result.duplicate
-                ? `Already recorded as ${result.event_id}. No second event was created.`
-                : `Recorded as ${result.event_id}.`}
-            </p>
-          )}
-          {result.record_error && <p className="text-xs text-rose-300">{result.record_error}</p>}
-          {result.threat_intelligence && (
-            <div className="border-t border-slate-800 pt-3">
-              <p className="text-[11px] uppercase tracking-wide text-slate-500">Threat intelligence</p>
-              <p className="text-xs text-slate-400 mt-1">{result.threat_intelligence.detail}</p>
-              <p className="text-xs text-slate-500 mt-1">
-                {result.threat_intelligence.indicators?.length || 0} extracted indicator(s). The phishing probability above is unchanged.
-              </p>
-            </div>
-          )}
+          </details>
         </div>
       )}
     </section>

@@ -302,6 +302,44 @@ Results: **173 passed, 3 warnings in 2.50s**. The previous 169 tests still pass.
 
 ---
 
+## 17. Risk separation and Gemini retries
+
+`inventory_risk` counts only rows that are not `synthetic_demo`. Demo severity counts are returned as `synthetic_by_severity`. Gemini retries HTTP 429 and 503 up to `GEMINI_MAX_RETRIES` extra attempts per model, then tries `GEMINI_FALLBACK_MODEL`. Other HTTP errors are not retried.
+
+```text
+.venv\Scripts\python.exe -m pytest backend/tests -q --tb=line
+```
+
+Results: **178 passed, 3 warnings in 3.40s**. The previous 173 tests still pass.
+
+---
+
+## 18. Threat intelligence report
+
+`GET /api/v1/operations/explain/{event_id}` adds a report built from stored fields: summary, classification, reasoning, evidence, impact, anomaly assessment, related events, actions, and limitations. Missing scores and token weights stay missing. New recorded email analyses store `token_contributions`. Gemini JSON requests send a response schema, and truncated output keeps `finishReason` in the fallback detail.
+
+```text
+.venv\Scripts\python.exe -m pytest backend/tests -q --tb=line
+npm run build
+```
+
+Results: **182 passed, 3 warnings in 3.82s**. The previous 178 tests still pass. Frontend build succeeded (`dist/assets/index-C4z8G6QX.js`).
+
+---
+
+## 19. Simple and technical reports
+
+Explanation and email analysis now lead with a plain-language report: likelihood, what the stored text is about, why it was flagged, sender checks, possible versus confirmed impact, and ordered actions. SPF, DKIM, and DMARC stay `not_verified`. Raw scores, event IDs, token weights, and anomaly details stay in Technical analysis. A model label is not treated as confirmed phishing.
+
+```text
+.venv\Scripts\python.exe -m pytest backend/tests -q --tb=line
+npm run build
+```
+
+Results: **184 passed, 3 warnings in 3.37s**. The previous 182 tests still pass. Frontend build succeeded (`dist/assets/index-BKE7Vc12.js`).
+
+---
+
 ## 13. Day 10 — NVD CVE prioritization
 
 `POST /api/v1/vulnerabilities/lookup` accepts one CVE identifier and an asset criticality of `critical`, `high`, `medium`, or `low`. `POST /api/v1/vulnerabilities/prioritize` accepts up to 25 items, de-duplicates identical CVE/criticality pairs, and returns the queue ordered by risk. `NVD_API_KEY` is optional; when set it is sent only in the `apiKey` request header. NVD API 2.0 is queried by `cveId`.
