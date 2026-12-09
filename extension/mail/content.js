@@ -56,9 +56,15 @@ function renderBanner(anchor, result) {
   banner.dataset.state = phishing ? "phishing" : result.ok ? "scanned" : "error";
   line(banner, "ThreatIQ", "threatiq-label");
   if (!result.ok) {
+    banner.dataset.risk = "error";
     line(banner, result.detail || "Email analysis failed. No prediction was made.");
   } else {
-    line(banner, `${result.prediction} · probability ${result.phishing_probability}`);
+    const view = ThreatIQMail.bannerView(result);
+    banner.dataset.risk = view.risk;
+    const indicator = line(banner, view.indicator, "threatiq-risk");
+    indicator.dataset.risk = view.risk;
+    line(banner, view.headline);
+    line(banner, view.recommendation);
     line(banner, result.model_version || "", "threatiq-meta");
     if (result.truncated) line(banner, "Only the first 20000 characters were sent.", "threatiq-meta");
     const urls = result.suspicious_urls || [];
