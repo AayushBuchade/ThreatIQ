@@ -20,6 +20,7 @@ from sklearn import __version__ as sklearn_version
 from sklearn.exceptions import InconsistentVersionWarning
 from sqlalchemy import select
 from sqlalchemy.orm import Session
+from sqlalchemy.orm.attributes import flag_modified
 
 from backend.app.core.logging import logger
 from backend.app.models.security_event import SecurityEvent
@@ -218,6 +219,38 @@ def find_recorded_analysis(db: Session, fingerprint: str) -> Optional[SecurityEv
     return None
 
 
+def _compact_authentication(authentication: dict) -> dict:
+    return {
+        key: authentication.get(key)
+        for key in ("checks", "from", "reply_to", "return_path", "header_claims", "sender_summary", "basis", "attachments_ignored")
+    }
+
+
+def _auth_identity(authentication: dict) -> tuple[str, str]:
+    sender = ((authentication.get("from") or {}).get("address") or "").strip().lower()
+    return_path = ((authentication.get("return_path") or {}).get("address") or "").strip().lower()
+    return sender, return_path
+
+
+def _attach_authentication(db: Session, event: SecurityEvent, subject: str, sender: str, authentication: dict | None) -> None:
+    """Add authentication to one stored analysis when the message identity matches."""
+    if not isinstance(authentication, dict):
+        return
+    attributes = dict(event.attributes or {})
+    if attributes.get("subject") != subject.strip() or attributes.get("sender") != sender.strip():
+        return
+    identity = _auth_identity(authentication)
+    if not identity[0] or identity[0] != sender.strip().lower():
+        return
+    existing = attributes.get("email_authentication")
+    if isinstance(existing, dict) and _auth_identity(existing) != identity:
+        return
+    attributes["email_authentication"] = _compact_authentication(authentication)
+    event.attributes = attributes
+    flag_modified(event, "attributes")
+    db.commit()
+
+
 def record_analysis(db: Session, subject: str, sender: str, body: str, result: dict) -> tuple[SecurityEvent, bool]:
     """
     Persist the analysis through the existing event pipeline.
@@ -226,6 +259,7 @@ def record_analysis(db: Session, subject: str, sender: str, body: str, result: d
     """
     existing = find_recorded_analysis(db, result["analysis_fingerprint"])
     if existing is not None:
+        _attach_authentication(db, existing, subject, sender, result.get("authentication"))
         return existing, True
 
     preview = body.strip().replace("\n", " ")
@@ -251,6 +285,8 @@ def record_analysis(db: Session, subject: str, sender: str, body: str, result: d
             "score_basis": "threat_score is the calibrated phishing probability multiplied by 100.",
         },
     )
+    if isinstance(result.get("authentication"), dict):
+        event_in.attributes["email_authentication"] = _compact_authentication(result["authentication"])
     saved, _latency = EventPipelineService.ingest_event(
         db,
         event_in,

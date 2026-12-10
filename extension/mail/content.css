@@ -7,8 +7,15 @@
   border: 1px solid #334155;
   font: 13px/1.4 Segoe UI, sans-serif;
 }
-#threatiq-mail-banner[data-state="phishing"] { border-color: #fb7185; }
-#threatiq-mail-banner[data-state="error"] { border-color: #f59e0b; }
+#threatiq-mail-banner[data-state="phishing"],
+#threatiq-mail-banner[data-risk="high"] { border-color: #fb7185; }
+#threatiq-mail-banner[data-state="error"],
+#threatiq-mail-banner[data-risk="medium"] { border-color: #f59e0b; }
+#threatiq-mail-banner[data-risk="low"] { border-color: #34d399; }
+#threatiq-mail-banner .threatiq-risk { font-weight: 650; }
+#threatiq-mail-banner .threatiq-risk[data-risk="high"] { color: #fb7185; }
+#threatiq-mail-banner .threatiq-risk[data-risk="medium"] { color: #fbbf24; }
+#threatiq-mail-banner .threatiq-risk[data-risk="low"] { color: #34d399; }
 #threatiq-mail-banner p { margin: 0 0 6px; }
 #threatiq-mail-banner .threatiq-label {
   color: #22d3ee;

@@ -340,6 +340,31 @@ Results: **184 passed, 3 warnings in 3.37s**. The previous 182 tests still pass.
 
 ---
 
+## 20. Email authentication
+
+`POST /api/v1/email/analyze` accepts original headers and an operator-supplied connecting IP. `POST /api/v1/email/analyze/eml` scores the text of an uploaded message and skips attachments. SPF, DKIM, and DMARC return pass, fail, unknown, or unverified. A result is pass or fail only after a DNS check with enough original evidence, or from a host in `AUTH_TRUSTED_RECEIVERS`. Other `Authentication-Results` claims stay unverified. No headers still returns `not_verified`. The phishing probability is computed before authentication and is left unchanged. No message is rejected.
+
+```text
+.venv\Scripts\python.exe -m pytest backend/tests -q --tb=line
+npm run build
+```
+
+Results: **193 passed, 3 warnings in 2.84s**. The previous 184 tests still pass. Frontend build succeeded (`dist/assets/index-COQ3hvOU.js`).
+
+---
+
+## 21. Authentication provenance
+
+Pasted or uploaded `Authentication-Results` and `Received` headers stay unverified even when they name `AUTH_TRUSTED_RECEIVERS`. SPF from an operator-supplied connecting IP is conditional and cannot by itself pass DMARC. Every DKIM signature is verified. DMARC is not failed while SPF or DKIM evidence is incomplete. A later authentication result is stored on an existing email only when the subject, sender, and header From identify that same message. The phishing probability is unchanged.
+
+```text
+.venv\Scripts\python.exe -m pytest backend/tests -q --tb=line
+```
+
+Results: **195 passed, 3 warnings in 3.38s**. The previous 193 tests still pass.
+
+---
+
 ## 13. Day 10 — NVD CVE prioritization
 
 `POST /api/v1/vulnerabilities/lookup` accepts one CVE identifier and an asset criticality of `critical`, `high`, `medium`, or `low`. `POST /api/v1/vulnerabilities/prioritize` accepts up to 25 items, de-duplicates identical CVE/criticality pairs, and returns the queue ordered by risk. `NVD_API_KEY` is optional; when set it is sent only in the `apiKey` request header. NVD API 2.0 is queried by `cveId`.

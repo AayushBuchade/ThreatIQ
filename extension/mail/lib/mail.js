@@ -78,6 +78,25 @@
     return [message.provider || "", message.subject || "", message.sender || "", body].join("\n");
   }
 
+  function bannerView(result) {
+    const probability = Number(result && result.phishing_probability);
+    const known = Number.isFinite(probability);
+    const percent = known ? `${(probability * 100).toFixed(2)}%` : "";
+    let risk = "medium";
+    if (result?.prediction === "phishing" || (known && probability >= 0.5)) risk = "high";
+    else if (known && probability < 0.2) risk = "low";
+    const recommendation = risk === "high"
+      ? "Do not open links or reply with a password. Confirm the sender through a channel you already trust."
+      : risk === "low"
+        ? "The model leaned away from phishing. That is not confirmation the message is safe."
+        : "The model is uncertain. Do not use links in this message until you confirm the sender.";
+    const headline = known
+      ? `Model likelihood ${percent}. This is a prediction, not confirmed phishing.`
+      : "The model did not return a probability. No phishing finding was confirmed.";
+    const indicator = risk === "high" ? "High model risk" : risk === "low" ? "Low model risk" : "Medium model risk";
+    return { risk, percent, headline, recommendation, indicator };
+  }
+
   return {
     MAX_BODY_CHARS,
     DEFAULT_BACKEND,
@@ -86,5 +105,6 @@
     normalizeBackendUrl,
     buildAnalysisPayload,
     messageKey,
+    bannerView,
   };
 });

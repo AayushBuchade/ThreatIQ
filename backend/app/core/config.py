@@ -83,6 +83,9 @@ class Settings(BaseSettings):
     GEMINI_MAX_INPUT_TOKENS: int = 1500
     GEMINI_MAX_OUTPUT_TOKENS: int = 512
     GEMINI_CACHE_TTL_SECONDS: int = 3600
+    # Comma-separated receiver names. A header that merely names one of these
+    # hosts is still an unverified claim. The name is not provenance.
+    AUTH_TRUSTED_RECEIVERS: str = ""
 
     model_config = SettingsConfigDict(
         env_file=".env",

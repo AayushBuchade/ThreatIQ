@@ -1,5 +1,6 @@
 """Request and response models for PHISHGUARD email analysis."""
 
+import ipaddress
 from typing import Any, Optional
 
 from pydantic import BaseModel, Field, field_validator
@@ -12,12 +13,26 @@ class EmailAnalysisRequest(BaseModel):
     sender: str = Field(default="", max_length=320)
     body: str = Field(..., min_length=1, max_length=200_000)
     record: bool = False
+    raw_headers: str = Field(default="", max_length=200_000)
+    client_ip: str = Field(default="", max_length=64)
 
     @field_validator("body")
     @classmethod
     def body_is_not_blank(cls, value: str) -> str:
         if not value.strip():
             raise ValueError("Email body is empty")
+        return value
+
+    @field_validator("client_ip")
+    @classmethod
+    def client_ip_is_blank_or_an_address(cls, value: str) -> str:
+        value = (value or "").strip()
+        if not value:
+            return ""
+        try:
+            ipaddress.ip_address(value)
+        except ValueError as exc:
+            raise ValueError("client_ip must be an IP address") from exc
         return value
 
 
@@ -55,3 +70,4 @@ class EmailAnalysisResponse(BaseModel):
     event_id: Optional[str] = None
     record_error: Optional[str] = None
     simple: dict[str, Any] = Field(default_factory=dict)
+    authentication: Optional[dict[str, Any]] = None
