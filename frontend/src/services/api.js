@@ -12,6 +12,14 @@ function apiFetch(url, options = {}) {
   return globalThis.fetch(url, { ...options, headers });
 }
 
+export async function fetchSandboxStatus() {
+  const response = await apiFetch(`${API_BASE}/sandbox/status`);
+  if (!response.ok) {
+    throw new Error(`Sandbox status failed: ${response.status}`);
+  }
+  return response.json();
+}
+
 export async function fetchHealth() {
   const response = await apiFetch(`${API_BASE}/health`);
   if (!response.ok) {

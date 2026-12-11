@@ -97,6 +97,10 @@
   - XGBoost URL classification.
   - EPSS exploit-probability ingestion.
 
+### Planned: Behavioral Sandbox — [UPCOMING]
+- `GET /api/v1/sandbox/status` reports `not_configured`. The `#sandbox` page shows that status. No sample is executed and no analysis result is produced.
+- Planned VirtualBox integration: a later release can run a submitted sample inside a local VirtualBox VM and return only results observed from that run. VM execution is not implemented.
+
 ### Phase 5: SOC Incidents & Explainable AI (12–16 days) — [UPCOMING]
 - **Target:** Module 7 (Explainable Threat Analysis) & Module 8 (SOC Incident Management)
 - **Key Deliverables:**

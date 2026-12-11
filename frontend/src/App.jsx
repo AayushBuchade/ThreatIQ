@@ -10,6 +10,7 @@ import VulnerabilityDashboard from './components/VulnerabilityDashboard';
 import SocPage from './components/SocPage';
 import Overview from './components/Overview';
 import DemoLab from './components/DemoLab';
+import BehavioralSandbox from './components/BehavioralSandbox';
 import { fetchHealth, fetchSystemStatus } from './services/api';
 
 function useSection() {
@@ -65,6 +66,8 @@ export default function App() {
           {section === 'vulnerabilities' && <VulnerabilityDashboard />}
 
           {section === 'demo' && <DemoLab />}
+
+          {section === 'sandbox' && <BehavioralSandbox />}
 
           {['risk', 'paths', 'assumptions', 'incidents', 'explain', 'copilot', 'simulation'].includes(section) && (
             <SocPage section={section} />

@@ -1,0 +1,19 @@
+Project Name: ThreatIQ — AI-Powered Cyber Threat Detection, Email Security and SOC Intelligence Platform
+College: KJEI's Trinity Academy of Engineering
+Department: Computer Engineering
+Academic Year: 2026-27
+Semester: I
+Presentation: Phase-I Final Presentation
+Date: 08-12-2026
+
+Group Members:
+1. Aayush Buchade
+2. Krishna Maurya
+3. Namrata Waidande
+4. Yash Das
+
+Project Guide: Umabharti Yadav
+
+GitHub: https://github.com/AayushBuchade/ThreatIQ
+Branch: dev/foundation
+Latest commit: bb9702207fdbcb699cf37486f01b8a25397046c2

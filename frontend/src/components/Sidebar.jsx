@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { 
   Shield, LayoutDashboard, Terminal, Brain, Mail, Globe, 
   AlertOctagon, Target, Search, ShieldCheck, Bot, GitFork, 
-  Menu, X, Activity
+  Menu, X, Activity, Box
 } from 'lucide-react';
 
 const workflowLinks = [
@@ -13,6 +13,7 @@ const workflowLinks = [
   { hash: 'demo', label: 'Demo Lab', icon: Activity },
   { hash: 'copilot', label: 'SOC Copilot', icon: Bot },
   { hash: 'simulation', label: 'Loss simulation', icon: Brain },
+  { hash: 'sandbox', label: 'Behavioral Sandbox', icon: Box },
 ];
 
 export default function Sidebar({ currentSection = 'overview', onNavigate }) {
