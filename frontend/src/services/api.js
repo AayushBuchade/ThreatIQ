@@ -20,6 +20,14 @@ export async function fetchSandboxStatus() {
   return response.json();
 }
 
+export async function fetchSandboxVms() {
+  const response = await apiFetch(`${API_BASE}/sandbox/vms`);
+  if (!response.ok) {
+    throw new Error(`Sandbox VM list failed: ${response.status}`);
+  }
+  return response.json();
+}
+
 export async function fetchHealth() {
   const response = await apiFetch(`${API_BASE}/health`);
   if (!response.ok) {
