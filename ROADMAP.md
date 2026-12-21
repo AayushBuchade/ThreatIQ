@@ -100,6 +100,7 @@
 ### Planned: Behavioral Sandbox — [UPCOMING]
 - `GET /api/v1/sandbox/status` looks for `VBoxManage` on PATH or at `C:\Program Files\Oracle\VirtualBox\VBoxManage.exe` and reads `VBoxManage --version` with a timeout. The response reports whether VirtualBox is available and which version was returned. Sandbox readiness stays separate and remains `not_configured`. The `#sandbox` page shows readiness, availability, and version. No sample is executed and no analysis result is produced.
 - `GET /api/v1/sandbox/vms` runs `VBoxManage list vms` and `VBoxManage list runningvms` and returns each VM name, UUID, and running status. A missing install or a failed list returns no VMs. The `#sandbox` page shows the discovered VMs or an empty state. No VM is started.
+- `GET /api/v1/sandbox/vms/{uuid}/isolation` runs `VBoxManage showvminfo --machinereadable` and reports Pass, Fail, or Unknown for network adapters, shared folders, clipboard, drag-and-drop, and USB. A missing field or a failed command is Unknown, not Pass. The `#sandbox` page shows those checks. No VM setting is changed.
 - Planned VirtualBox integration: a later release can run a submitted sample inside a local VirtualBox VM and return only results observed from that run. VM execution is not implemented.
 
 ### Phase 5: SOC Incidents & Explainable AI (12–16 days) — [UPCOMING]

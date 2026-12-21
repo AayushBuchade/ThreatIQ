@@ -28,6 +28,14 @@ export async function fetchSandboxVms() {
   return response.json();
 }
 
+export async function fetchSandboxIsolation(uuid) {
+  const response = await apiFetch(`${API_BASE}/sandbox/vms/${encodeURIComponent(uuid)}/isolation`);
+  if (!response.ok) {
+    throw new Error(`Sandbox isolation check failed: ${response.status}`);
+  }
+  return response.json();
+}
+
 export async function fetchHealth() {
   const response = await apiFetch(`${API_BASE}/health`);
   if (!response.ok) {

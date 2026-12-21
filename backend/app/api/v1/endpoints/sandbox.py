@@ -5,7 +5,7 @@ import shutil
 import subprocess
 from pathlib import Path
 
-from fastapi import APIRouter
+from fastapi import APIRouter, HTTPException, status
 from pydantic import BaseModel
 
 router = APIRouter()
@@ -36,6 +36,21 @@ class SandboxVmsResponse(BaseModel):
 
 
 _VM_LINE = re.compile(r'^"(.*)"\s+\{([0-9a-fA-F-]{36})\}\s*$')
+_UUID = re.compile(r"^[0-9a-fA-F-]{36}$")
+_INFO_LINE = re.compile(r"^([^=]+)=(.*)$")
+_CHECKS = ("network", "shared_folders", "clipboard", "drag_and_drop", "usb")
+
+
+class SandboxCheck(BaseModel):
+    check: str
+    result: str
+    detail: str
+
+
+class SandboxIsolationResponse(BaseModel):
+    uuid: str
+    checks: list[SandboxCheck]
+    detail: str
 
 
 def find_vboxmanage() -> str | None:
@@ -145,3 +160,94 @@ def sandbox_vms() -> SandboxVmsResponse:
     ]
     detail = "No virtual machines were discovered." if not vms else "Virtual machines were listed. No sample was executed."
     return SandboxVmsResponse(available=True, vms=vms, detail=detail)
+
+
+def parse_machinereadable(output: str) -> dict[str, str]:
+    parsed = {}
+    for line in output.splitlines():
+        match = _INFO_LINE.match(line.strip())
+        if not match:
+            continue
+        value = match.group(2).strip()
+        if len(value) >= 2 and value[0] == '"' and value[-1] == '"':
+            value = value[1:-1]
+        parsed[match.group(1).strip()] = value
+    return parsed
+
+
+def _check(name: str, result: str, detail: str) -> SandboxCheck:
+    return SandboxCheck(check=name, result=result, detail=detail)
+
+
+def isolation_checks(info: dict[str, str]) -> list[SandboxCheck]:
+    """Pass only when the machine-readable fields show the feature is off."""
+    nics = {key: value for key, value in info.items() if re.fullmatch(r"nic\d+", key)}
+    if not nics:
+        network = _check("network", "unknown", "No network adapter fields were returned.")
+    elif any(value.lower() != "none" for value in nics.values()):
+        network = _check("network", "fail", "At least one network adapter is not set to none.")
+    else:
+        network = _check("network", "pass", "Every reported network adapter is set to none.")
+
+    shared = [key for key in info if key.startswith("SharedFolderName")]
+    if not info:
+        folders = _check("shared_folders", "unknown", "No machine information was returned.")
+    elif shared:
+        folders = _check("shared_folders", "fail", "At least one shared folder is configured.")
+    else:
+        folders = _check("shared_folders", "pass", "No shared folder fields were returned.")
+
+    def flag(name: str, key: str, safe: str) -> SandboxCheck:
+        if key not in info:
+            return _check(name, "unknown", f"{key} was not returned.")
+        if info[key].lower() == safe:
+            return _check(name, "pass", f"{key} is {safe}.")
+        return _check(name, "fail", f"{key} is {info[key]}.")
+
+    usb_filters = [key for key in info if key.startswith("USBFilter")]
+    if "USB" not in info and not usb_filters:
+        usb = _check("usb", "unknown", "USB was not returned.")
+    elif usb_filters or info.get("USB", "").lower() != "off":
+        usb = _check("usb", "fail", "USB passthrough is enabled or a USB filter is present.")
+    else:
+        usb = _check("usb", "pass", "USB is off and no USB filter was returned.")
+
+    return [
+        network,
+        folders,
+        flag("clipboard", "clipboard", "disabled"),
+        flag("drag_and_drop", "draganddrop", "disabled"),
+        usb,
+    ]
+
+
+def unknown_checks(detail: str) -> list[SandboxCheck]:
+    return [_check(name, "unknown", detail) for name in _CHECKS]
+
+
+@router.get("/sandbox/vms/{uuid}/isolation", response_model=SandboxIsolationResponse, tags=["Sandbox"])
+def sandbox_isolation(uuid: str) -> SandboxIsolationResponse:
+    """Read isolation settings for one VM. This does not change the VM."""
+    if not _UUID.fullmatch(uuid):
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="VM UUID is invalid.")
+    binary = find_vboxmanage()
+    if not binary:
+        detail = "VirtualBox was not found. Isolation checks are unknown."
+        return SandboxIsolationResponse(uuid=uuid.lower(), checks=unknown_checks(detail), detail=detail)
+    try:
+        output = _run_vbox(binary, "showvminfo", uuid, "--machinereadable")
+    except subprocess.TimeoutExpired:
+        detail = "The VirtualBox isolation check timed out. Isolation checks are unknown."
+        return SandboxIsolationResponse(uuid=uuid.lower(), checks=unknown_checks(detail), detail=detail)
+    except RuntimeError as exc:
+        detail = f"The VirtualBox isolation check failed: {exc}. Isolation checks are unknown."
+        return SandboxIsolationResponse(uuid=uuid.lower(), checks=unknown_checks(detail), detail=detail)
+    info = parse_machinereadable(output)
+    if not info:
+        detail = "showvminfo returned no machine-readable fields. Isolation checks are unknown."
+        return SandboxIsolationResponse(uuid=uuid.lower(), checks=unknown_checks(detail), detail=detail)
+    return SandboxIsolationResponse(
+        uuid=uuid.lower(),
+        checks=isolation_checks(info),
+        detail="Isolation was read from showvminfo. No VM setting was changed.",
+    )
