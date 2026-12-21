@@ -103,3 +103,75 @@ def test_sandbox_vms_command_failure_lists_nothing(client: TestClient, monkeypat
     assert "VBoxManage error" in body["detail"]
 
 
+_ISOLATED = """
+nic1="none"
+nic2="none"
+clipboard="disabled"
+draganddrop="disabled"
+USB="off"
+"""
+
+_OPEN = """
+nic1="nat"
+clipboard="bidirectional"
+draganddrop="hosttoguest"
+USB="on"
+SharedFolderNameMachineMapping1="hostshare"
+"""
+
+
+def _isolation_run(stdout, returncode=0):
+    def fake_run(command, capture_output=False, text=False, timeout=None, check=False):
+        assert command[1:] == ["showvminfo", "11111111-1111-1111-1111-111111111111", "--machinereadable"]
+        assert timeout == 3.0
+        return type("Result", (), {"returncode": returncode, "stdout": stdout, "stderr": "showvminfo failed"})()
+
+    return fake_run
+
+
+def test_isolation_passes_only_when_features_are_off(client: TestClient, monkeypatch):
+    monkeypatch.setattr("backend.app.api.v1.endpoints.sandbox.find_vboxmanage", lambda: "VBoxManage")
+    monkeypatch.setattr("backend.app.api.v1.endpoints.sandbox.subprocess.run", _isolation_run(_ISOLATED))
+    body = client.get("/api/v1/sandbox/vms/11111111-1111-1111-1111-111111111111/isolation").json()
+    assert {item["check"]: item["result"] for item in body["checks"]} == {
+        "network": "pass",
+        "shared_folders": "pass",
+        "clipboard": "pass",
+        "drag_and_drop": "pass",
+        "usb": "pass",
+    }
+
+
+def test_isolation_fails_open_features_and_marks_missing_fields_unknown(client: TestClient, monkeypatch):
+    monkeypatch.setattr("backend.app.api.v1.endpoints.sandbox.find_vboxmanage", lambda: "VBoxManage")
+    monkeypatch.setattr("backend.app.api.v1.endpoints.sandbox.subprocess.run", _isolation_run(_OPEN))
+    results = {item["check"]: item["result"] for item in client.get(
+        "/api/v1/sandbox/vms/11111111-1111-1111-1111-111111111111/isolation"
+    ).json()["checks"]}
+    assert results["network"] == "fail"
+    assert results["shared_folders"] == "fail"
+    assert results["clipboard"] == "fail"
+    assert results["drag_and_drop"] == "fail"
+    assert results["usb"] == "fail"
+
+    monkeypatch.setattr("backend.app.api.v1.endpoints.sandbox.subprocess.run", _isolation_run('nic1="none"\n'))
+    missing = {item["check"]: item["result"] for item in client.get(
+        "/api/v1/sandbox/vms/11111111-1111-1111-1111-111111111111/isolation"
+    ).json()["checks"]}
+    assert missing["network"] == "pass"
+    assert missing["clipboard"] == "unknown"
+    assert missing["drag_and_drop"] == "unknown"
+    assert missing["usb"] == "unknown"
+    assert "pass" not in {missing["clipboard"], missing["drag_and_drop"], missing["usb"]}
+
+
+def test_isolation_command_failure_is_unknown(client: TestClient, monkeypatch):
+    monkeypatch.setattr("backend.app.api.v1.endpoints.sandbox.find_vboxmanage", lambda: "VBoxManage")
+    monkeypatch.setattr("backend.app.api.v1.endpoints.sandbox.subprocess.run", _isolation_run("", returncode=1))
+    body = client.get("/api/v1/sandbox/vms/11111111-1111-1111-1111-111111111111/isolation").json()
+    assert body["checks"]
+    assert all(item["result"] == "unknown" for item in body["checks"])
+    assert "pass" not in {item["result"] for item in body["checks"]}
+
+
+

@@ -1,9 +1,17 @@
 import React, { useEffect, useState } from 'react';
-import { fetchSandboxStatus, fetchSandboxVms } from '../services/api';
+import { fetchSandboxIsolation, fetchSandboxStatus, fetchSandboxVms } from '../services/api';
+
+const checkLabel = { pass: 'Pass', fail: 'Fail', unknown: 'Unknown' };
+const checkClass = {
+  pass: 'text-emerald-300',
+  fail: 'text-rose-300',
+  unknown: 'text-amber-200',
+};
 
 export default function BehavioralSandbox() {
   const [status, setStatus] = useState(null);
   const [vms, setVms] = useState(null);
+  const [isolation, setIsolation] = useState({});
   const [error, setError] = useState('');
 
   useEffect(() => {
@@ -17,7 +25,22 @@ export default function BehavioralSandbox() {
       });
     fetchSandboxVms()
       .then((data) => {
-        if (!cancelled) setVms(data);
+        if (cancelled) return;
+        setVms(data);
+        (data.vms || []).forEach((vm) => {
+          fetchSandboxIsolation(vm.uuid)
+            .then((report) => {
+              if (!cancelled) setIsolation((current) => ({ ...current, [vm.uuid]: report }));
+            })
+            .catch(() => {
+              if (!cancelled) {
+                setIsolation((current) => ({
+                  ...current,
+                  [vm.uuid]: { checks: [], detail: 'Isolation checks could not be read.' },
+                }));
+              }
+            });
+        });
       })
       .catch(() => {
         if (!cancelled) setError('The virtual machine list could not be read.');
@@ -57,6 +80,16 @@ export default function BehavioralSandbox() {
                 {vm.name}
                 <span className="block font-mono text-xs text-slate-400">{vm.uuid}</span>
                 <span className="text-xs text-slate-400">{vm.running ? 'Running' : 'Not running'}</span>
+                <ul className="mt-1 space-y-1">
+                  {(isolation[vm.uuid]?.checks || []).map((item) => (
+                    <li key={item.check} className={`text-xs ${checkClass[item.result] || checkClass.unknown}`}>
+                      {item.check}: {checkLabel[item.result] || 'Unknown'}
+                    </li>
+                  ))}
+                </ul>
+                {isolation[vm.uuid]?.detail && (
+                  <span className="block text-xs text-slate-500">{isolation[vm.uuid].detail}</span>
+                )}
               </li>
             ))}
           </ul>
